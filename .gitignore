@@ -1,0 +1,14 @@
+**/build/
+**/bin/
+**/obj/
+node_modules/
+*.user
+*.suo
+engine/build-win/
+dist/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/app/build/
+*.apk
+*.aab
+*.tmp
