@@ -1,0 +1,98 @@
+<Window x:Class="MixPilot.Desktop.ChannelSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Channel processing" Width="560" Height="760" MinWidth="500" MinHeight="620"
+        WindowStartupLocation="CenterOwner" Background="#F3F4F6">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="Foreground" Value="#20242A" />
+        </Style>
+        <Style TargetType="GroupBox">
+            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="Background" Value="White" />
+        </Style>
+        <Style TargetType="Slider">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="8,0" />
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="18">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <TextBlock Text="CHANNEL PROCESSING" FontSize="11" Foreground="#69717C" />
+            <TextBlock Text="{Binding Name}" FontSize="24" FontWeight="SemiBold" />
+            <TextBlock Text="All changes are sent to the DSP core and remote panel." FontSize="11" Foreground="#69717C" Margin="0,3,0,0" />
+        </StackPanel>
+        <Button DockPanel.Dock="Bottom" Content="CLOSE" HorizontalAlignment="Right" Width="100" Margin="0,12,0,0" Click="Close_Click" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <GroupBox Header="Input">
+                    <StackPanel>
+                        <TextBlock Text="Input gain (dB)" />
+                        <DockPanel Margin="0,4,0,12">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding InputGainDb, StringFormat={}{0:0.0} dB}" Width="70" TextAlignment="Right" />
+                            <Slider Minimum="-60" Maximum="24" Value="{Binding InputGainDb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </DockPanel>
+                        <TextBlock Text="Pan" />
+                        <DockPanel Margin="0,4,0,0">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Pan, StringFormat={}{0:0.00}}" Width="70" TextAlignment="Right" />
+                            <Slider Minimum="-1" Maximum="1" Value="{Binding Pan, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Noise gate">
+                    <StackPanel>
+                        <CheckBox Content="Enabled" IsChecked="{Binding GateEnabled, Mode=TwoWay}" />
+                        <DockPanel Margin="0,6,0,0">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding GateThresholdDb, StringFormat={}{0:0} dB}" Width="70" TextAlignment="Right" />
+                            <Slider Minimum="-90" Maximum="-5" Value="{Binding GateThresholdDb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding GateEnabled}" />
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Three-band equalizer">
+                    <StackPanel>
+                        <CheckBox Content="Enabled" IsChecked="{Binding EqEnabled, Mode=TwoWay}" />
+                        <TextBlock Text="Low shelf · 120 Hz" Margin="0,7,0,0" />
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding EqLowDb, StringFormat={}{0:0.0} dB}" Width="70" TextAlignment="Right" />
+                            <Slider Minimum="-18" Maximum="18" Value="{Binding EqLowDb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding EqEnabled}" />
+                        </DockPanel>
+                        <TextBlock Text="Mid bell · 1 kHz" Margin="0,6,0,0" />
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding EqMidDb, StringFormat={}{0:0.0} dB}" Width="70" TextAlignment="Right" />
+                            <Slider Minimum="-18" Maximum="18" Value="{Binding EqMidDb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding EqEnabled}" />
+                        </DockPanel>
+                        <TextBlock Text="High shelf · 9 kHz" Margin="0,6,0,0" />
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding EqHighDb, StringFormat={}{0:0.0} dB}" Width="70" TextAlignment="Right" />
+                            <Slider Minimum="-18" Maximum="18" Value="{Binding EqHighDb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding EqEnabled}" />
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Compressor">
+                    <StackPanel>
+                        <CheckBox Content="Enabled" IsChecked="{Binding CompressorEnabled, Mode=TwoWay}" />
+                        <DockPanel Margin="0,6,0,0">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding CompressorThresholdDb, StringFormat={}{0:0} dB}" Width="70" TextAlignment="Right" />
+                            <Slider Minimum="-60" Maximum="0" Value="{Binding CompressorThresholdDb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CompressorEnabled}" />
+                        </DockPanel>
+                        <DockPanel Margin="0,6,0,0">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding CompressorRatio, StringFormat={}{0:0.0}:1}" Width="70" TextAlignment="Right" />
+                            <Slider Minimum="1" Maximum="20" Value="{Binding CompressorRatio, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CompressorEnabled}" />
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+                <GroupBox Header="Peak limiter">
+                    <StackPanel>
+                        <CheckBox Content="Enabled" IsChecked="{Binding LimiterEnabled, Mode=TwoWay}" />
+                        <DockPanel Margin="0,6,0,0">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding LimiterCeilingDb, StringFormat={}{0:0.0} dBFS}" Width="70" TextAlignment="Right" />
+                            <Slider Minimum="-12" Maximum="0" Value="{Binding LimiterCeilingDb, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding LimiterEnabled}" />
+                        </DockPanel>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

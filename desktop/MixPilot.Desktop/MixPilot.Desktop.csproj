@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>MixPilot</AssemblyName>
+    <RootNamespace>MixPilot.Desktop</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\engine\build-win\Release\MixPilotNative.dll" Condition="Exists('..\..\engine\build-win\Release\MixPilotNative.dll')" Link="MixPilotNative.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
