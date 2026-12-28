@@ -1,0 +1,105 @@
+#include "MixerEngine.h"
+
+#include <array>
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+
+namespace {
+void expectNear(float actual, float expected, const char* message) {
+    if (std::fabs(actual - expected) > 0.0001F) {
+        std::cerr << "FAIL: " << message << " (actual=" << actual << ", expected=" << expected << ")\n";
+        std::exit(1);
+    }
+}
+}
+
+int main() {
+    mixpilot::MixerEngine engine;
+    constexpr std::size_t frames = 4;
+    const std::array<float, frames> left0{ 0.2F, 0.2F, 0.2F, 0.2F };
+    const std::array<float, frames> right0{ 0.1F, 0.1F, 0.1F, 0.1F };
+    const std::array<float, frames> left1{ 0.5F, 0.5F, 0.5F, 0.5F };
+    const std::array<float, frames> right1{ 0.4F, 0.4F, 0.4F, 0.4F };
+    const float* inLeft[]{ left0.data(), left1.data() };
+    const float* inRight[]{ right0.data(), right1.data() };
+    std::array<float, frames> mixL{}, mixR{}, hpL{}, hpR{};
+
+    engine.channel(0).mixSend.store(0.5F);
+    engine.channel(0).headphonesSend.store(1.0F);
+    engine.channel(1).mixSend.store(1.0F);
+    engine.channel(1).headphonesSend.store(0.0F);
+    engine.masters().mix.store(1.0F);
+    engine.masters().headphones.store(1.0F);
+
+    engine.process(inLeft, inRight, 2, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames);
+    expectNear(mixL[0], 0.6F, "independent MIX sends are summed");
+    expectNear(mixR[0], 0.45F, "right MIX send");
+    expectNear(hpL[0], 0.2F, "independent headphone sends are summed");
+    expectNear(hpR[0], 0.1F, "right headphone send");
+
+    engine.channel(0).muted.store(true);
+    engine.process(inLeft, inRight, 2, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames);
+    expectNear(mixL[0], 0.5F, "mute excludes a channel from MIX");
+    expectNear(hpL[0], 0.0F, "mute excludes a channel from headphones");
+
+    engine.channel(0).muted.store(false);
+    engine.channel(1).solo.store(true);
+    engine.process(inLeft, inRight, 2, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames);
+    expectNear(mixL[0], 0.5F, "solo isolates the solo channel");
+    expectNear(hpL[0], 0.0F, "solo also isolates headphone bus");
+
+    engine.channel(1).solo.store(false);
+    engine.masters().headphonesMuted.store(true);
+    engine.process(inLeft, inRight, 2, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames);
+    expectNear(hpL[0], 0.0F, "headphone master mute");
+
+
+    // Built-in limiter should keep a channel below its configured ceiling.
+    mixpilot::MixerEngine limiterEngine;
+    limiterEngine.channel(0).limiterEnabled.store(true);
+    limiterEngine.channel(0).limiterCeilingDb.store(-1.0F);
+    constexpr std::size_t effectFrames = 128;
+    std::array<float, effectFrames> hotL{}, hotR{}, effectMixL{}, effectMixR{}, effectHpL{}, effectHpR{};
+    hotL.fill(1.5F);
+    hotR.fill(-1.5F);
+    const float* hotLeft[]{ hotL.data() };
+    const float* hotRight[]{ hotR.data() };
+    limiterEngine.process(hotLeft, hotRight, 1, effectMixL.data(), effectMixR.data(), effectHpL.data(), effectHpR.data(), effectFrames);
+    expectNear(effectMixL[0], 0.8912509F, "limiter clamps to -1 dB ceiling");
+    expectNear(effectMixR[0], -0.8912509F, "limiter preserves negative polarity");
+
+    // Compressor reduces sustained signals above threshold.
+    mixpilot::MixerEngine compressorEngine;
+    compressorEngine.channel(0).compressorEnabled.store(true);
+    compressorEngine.channel(0).compressorThresholdDb.store(-20.0F);
+    compressorEngine.channel(0).compressorRatio.store(4.0F);
+    std::array<float, 12000> loudL{}, loudR{}, compMixL{}, compMixR{}, compHpL{}, compHpR{};
+    loudL.fill(0.5F);
+    loudR.fill(0.5F);
+    const float* loudLeft[]{ loudL.data() };
+    const float* loudRight[]{ loudR.data() };
+    compressorEngine.process(loudLeft, loudRight, 1, compMixL.data(), compMixR.data(), compHpL.data(), compHpR.data(), loudL.size());
+    if (!(compMixL.back() < 0.3F)) {
+        std::cerr << "FAIL: compressor should reduce signal above threshold (actual=" << compMixL.back() << ")\\n";
+        return 1;
+    }
+
+    // Gate closes on a sustained signal below its threshold.
+    mixpilot::MixerEngine gateEngine;
+    gateEngine.channel(0).gateEnabled.store(true);
+    gateEngine.channel(0).gateThresholdDb.store(-35.0F);
+    std::array<float, 48000> quietL{}, quietR{}, gateMixL{}, gateMixR{}, gateHpL{}, gateHpR{};
+    quietL.fill(0.001F);
+    quietR.fill(0.001F);
+    const float* quietLeft[]{ quietL.data() };
+    const float* quietRight[]{ quietR.data() };
+    gateEngine.process(quietLeft, quietRight, 1, gateMixL.data(), gateMixR.data(), gateHpL.data(), gateHpR.data(), quietL.size());
+    if (!(std::fabs(gateMixL.back()) < 0.0001F)) {
+        std::cerr << "FAIL: gate should close below threshold (actual=" << gateMixL.back() << ")\\n";
+        return 1;
+    }
+
+    std::cout << "MixPilot engine tests passed.\n";
+    return 0;
+}
