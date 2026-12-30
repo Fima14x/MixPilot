@@ -37,30 +37,33 @@ public partial class AudioSetupWindow : Window
         {
             var captureDevices = WindowsAudioDevices.Enumerate(AudioDeviceFlow.Capture)
                 .Where(x => x.IsActive).ToList();
-            var renderDevices = WindowsAudioDevices.Enumerate(AudioDeviceFlow.Render)
+            var allRenderDevices = WindowsAudioDevices.Enumerate(AudioDeviceFlow.Render)
                 .Where(x => x.IsActive).ToList();
+            var physicalRenderDevices = allRenderDevices
+                .Where(x => !x.Name.StartsWith("MixPilot ", StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
             CaptureDeviceBox.ItemsSource = captureDevices;
-            RenderDeviceBox.ItemsSource = renderDevices;
+            RenderDeviceBox.ItemsSource = physicalRenderDevices;
             CaptureDeviceBox.SelectedItem = Pick(captureDevices, _state.CaptureDeviceId);
-            RenderDeviceBox.SelectedItem = Pick(renderDevices, _state.RenderDeviceId);
+            RenderDeviceBox.SelectedItem = Pick(physicalRenderDevices, _state.RenderDeviceId);
 
             // Match endpoints created by the MixPilot virtual driver by their
             // stable friendly names, retaining saved IDs when the driver is absent.
             foreach (var channel in _state.Channels.Take(5))
             {
                 var expectedName = $"MixPilot {channel.Name}";
-                var endpoint = renderDevices.FirstOrDefault(x =>
+                var endpoint = allRenderDevices.FirstOrDefault(x =>
                     string.Equals(x.Name, expectedName, StringComparison.OrdinalIgnoreCase));
                 if (endpoint is not null &&
                     !string.Equals(channel.AudioDeviceId, endpoint.Id, StringComparison.OrdinalIgnoreCase))
                     _store.UpdateChannelAudioDevice(channel.Id, endpoint.Id);
             }
 
-            if (captureDevices.Count == 0 || renderDevices.Count == 0)
-                StatusText.Text = "Windows did not report an active microphone or playback endpoint. Connect/enable the device and refresh.";
+            if (captureDevices.Count == 0 || physicalRenderDevices.Count == 0)
+                StatusText.Text = "Windows did not report an active physical microphone or playback endpoint. Connect/enable the device and refresh.";
             else
-                StatusText.Text = $"Found {captureDevices.Count} active capture endpoint(s) and {renderDevices.Count} active playback endpoint(s).";
+                StatusText.Text = $"Found {captureDevices.Count} capture endpoint(s), {physicalRenderDevices.Count} physical playback endpoint(s), and {allRenderDevices.Count - physicalRenderDevices.Count} MixPilot virtual endpoint(s).";
         }
         catch (Exception ex)
         {

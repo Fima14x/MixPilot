@@ -121,7 +121,7 @@ public sealed class NativeAudioEngine : IDisposable
     public AudioHostSnapshot GetAudioHostStatus()
     {
         if (_audioHost == IntPtr.Zero)
-            return new AudioHostSnapshot(2, 0, 48000, 0, 0, 0, 0, 0, 0, 0, 0);
+            return new AudioHostSnapshot(2, 0, 48000, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
         Native.mp_audio_host_get_status(_audioHost, out var s);
         return new AudioHostSnapshot(s.State, s.LastError, s.SampleRate,

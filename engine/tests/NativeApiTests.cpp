@@ -1,10 +1,16 @@
 #include "MixPilotNative.h"
 
 #include <array>
+#include <cstddef>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+
+static_assert(offsetof(MP_AudioHostStatus, loopback_active_mask) == 28,
+    "C ABI: loopback mask must immediately follow the drift correction field");
+static_assert(offsetof(MP_AudioHostStatus, captured_frames) == 32,
+    "C ABI: 64-bit counters must begin at offset 32");
 
 namespace {
 void require(bool condition, const char* message) {
@@ -24,6 +30,9 @@ int main() {
     require(noHostStatus.state == 3, "missing WASAPI host reports unavailable state");
     require(mp_audio_host_start(nullptr, nullptr, nullptr) == nullptr,
             "WASAPI host rejects a null engine");
+    require(mp_audio_host_start_full(nullptr, nullptr, nullptr, nullptr, nullptr,
+                nullptr, nullptr, nullptr) == nullptr,
+            "multi-source WASAPI host rejects a null engine");
 #if defined(_WIN32)
     MP_AudioDeviceList* renderDevices = mp_audio_device_list_create(0);
     require(renderDevices != nullptr, "Windows render endpoint catalog is created");
