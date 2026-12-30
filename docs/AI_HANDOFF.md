@@ -15,7 +15,7 @@ The immediate priority is correctness and real audio functionality. Keep the exi
 - Repository: https://github.com/Fima14x/MixPilot
 - Working branch at the time this note was written: `feature/windows-cloud-build`
 - The Windows cloud-build workflow was added in commit `37c1832b1c78cd93d6481f19a9a7e71d619833f4`.
-- The repository contains a Windows workflow at `.github/workflows/build-windows.yml` and an Android workflow at `.github/workflows/build-android.yml`.
+- The repository contains a Windows workflow at `.github/workflows/build-windows.yml` and an Android workflow at `.github/workflows/build-android.yml`. The Windows workflow now uses a branch-scoped concurrency group to cancel superseded runs.
 - A Windows build workflow run and a PR-triggered run were visible for the branch; both were still reported as `queued` at the last status inspection (2026-12-30 22:24 UTC). Re-check current Actions status before relying on them. No successful Windows build or downloadable Windows artifact had been verified at that point.
 - The branch was associated with pull request #1 in the Actions run metadata. Re-check the PR before assuming its current state.
 - Root `AGENTS.md` points future agents to this handoff and the full implementation prompt.
@@ -50,6 +50,15 @@ Existing DSP / mixer functionality in the inspected source:
 - Atomic control parameters and no heap allocation in the core `process()` function.
 
 Important limitation: the engine processes buffers supplied by a caller. It does not open Windows devices itself. The existence of DSP code and tests does **not** mean live system audio is currently routed through it.
+
+### Windows audio device catalog (added after the initial inspection)
+
+Files:
+- `engine/src/WasapiDevices.cpp`
+- `engine/include/MixPilotNative.h` (extended)
+- `desktop/MixPilot.Desktop/Services/WindowsAudioDevices.cs`
+
+The native DLL exposes Core Audio endpoint snapshot enumeration for render and capture flows, returning endpoint ID, friendly name, state flags and default marker. The WPF service wrapper marshals the endpoint data through P/Invoke. This catalog is not a WASAPI stream host: it does not open or route audio yet. Native Windows compilation and ABI tests are pending a confirmed CI run.
 
 ### Windows desktop
 
@@ -203,9 +212,9 @@ These are design targets, not already implemented components. Select the most re
 
 ## Next work, in dependency order
 
-1. Re-check latest branch, PR, Windows/Android workflows and logs. Fix build/test failures before extending the project.
+1. Re-check latest branch, PR, Windows/Android workflows and logs. Fix build/test failures before extending the project. Recent runs were repeatedly queued; verify whether the new concurrency setting clears superseded runs.
 2. Make the cloud builds reproducible: Windows WPF + native DLL + tests; Android APK; package metadata and verified artifacts.
-3. Implement and test the WASAPI host/device layer with a clear device model and diagnostics.
+3. Complete and test the endpoint catalog/PInvoke ABI. Then implement the WASAPI host/device layer with a clear device model and diagnostics.
 4. Define and implement the real-time driver-to-service transport.
 5. Implement the virtual render/capture driver and install/repair/uninstall package.
 6. Connect all five virtual playback endpoints and physical MIC to the existing DSP engine.
