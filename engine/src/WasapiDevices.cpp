@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cwchar>
+#include <iterator>
 #include <new>
 #include <string>
 #include <vector>
