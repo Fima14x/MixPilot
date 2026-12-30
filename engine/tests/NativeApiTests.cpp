@@ -9,8 +9,12 @@
 
 static_assert(offsetof(MP_AudioHostStatus, loopback_active_mask) == 28,
     "C ABI: loopback mask must immediately follow the drift correction field");
-static_assert(offsetof(MP_AudioHostStatus, captured_frames) == 32,
-    "C ABI: 64-bit counters must begin at offset 32");
+static_assert(offsetof(MP_AudioHostStatus, mix_bus_fifo_frames) == 32,
+    "C ABI: MIX FIFO count must follow the loopback mask");
+static_assert(offsetof(MP_AudioHostStatus, mix_bus_dropped_frames) == 40,
+    "C ABI: 64-bit MIX drop counter must be naturally aligned");
+static_assert(offsetof(MP_AudioHostStatus, captured_frames) == 48,
+    "C ABI: 64-bit audio counters must begin at offset 48");
 
 namespace {
 void require(bool condition, const char* message) {
