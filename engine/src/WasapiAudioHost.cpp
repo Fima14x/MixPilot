@@ -429,11 +429,42 @@ void runAudioHost(
         }
 
         const DWORD signaledIndex = wait - WAIT_OBJECT_0;
+        bool renderSignaled = signaledIndex == renderWaitIndex;
+
+        // Drain the first event returned by WaitForMultipleObjects.
         if (signaledIndex > 0 && signaledIndex < renderWaitIndex) {
             const uint32_t channel = waitSourceChannels[signaledIndex - 1];
             if (sourceActive[channel])
                 running = drainCapture(channel);
-        } else if (signaledIndex == renderWaitIndex) {
+        }
+
+        // WaitForMultipleObjects returns only one signaled handle. Poll the
+        // remaining capture events so a busy mic/loopback cannot starve the
+        // physical render clock when several devices signal together.
+        for (uint32_t channel = 0; channel < kMixerChannels && running; ++channel) {
+            if (!sourceActive[channel])
+                continue;
+            const DWORD sourceWait = WaitForSingleObject(sourceEvents[channel].get(), 0);
+            if (sourceWait == WAIT_OBJECT_0) {
+                running = drainCapture(channel);
+            } else if (sourceWait == WAIT_FAILED) {
+                setHostError(host, HRESULT_FROM_WIN32(GetLastError()));
+                running = false;
+            }
+        }
+
+        const DWORD renderWait = WaitForSingleObject(renderEvent.get(), 0);
+        if (renderWait == WAIT_OBJECT_0) {
+            renderSignaled = true;
+        } else if (renderWait == WAIT_FAILED) {
+            setHostError(host, HRESULT_FROM_WIN32(GetLastError()));
+            running = false;
+        }
+
+        if (!running)
+            break;
+
+        if (renderSignaled) {
             UINT32 padding = 0;
             hr = renderAudio->GetCurrentPadding(&padding);
             if (FAILED(hr) || padding > renderBufferFrames) {
