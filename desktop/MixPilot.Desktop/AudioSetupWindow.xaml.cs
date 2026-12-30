@@ -1,0 +1,128 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using MixPilot.Desktop.Models;
+using MixPilot.Desktop.Services;
+
+namespace MixPilot.Desktop;
+
+public partial class AudioSetupWindow : Window
+{
+    private readonly MixerState _state;
+    private readonly MixerStateStore _store;
+    private readonly NativeAudioEngine _engine;
+    private readonly DispatcherTimer _statusTimer;
+
+    public AudioSetupWindow(MixerState state, MixerStateStore store, NativeAudioEngine engine)
+    {
+        InitializeComponent();
+        _state = state;
+        _store = store;
+        _engine = engine;
+
+        _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _statusTimer.Tick += (_, _) => RefreshStatus();
+        Closed += (_, _) => _statusTimer.Stop();
+
+        RefreshDevices();
+        RefreshStatus();
+        _statusTimer.Start();
+    }
+
+    private void RefreshDevices_Click(object sender, RoutedEventArgs e) => RefreshDevices();
+
+    private void RefreshDevices()
+    {
+        try
+        {
+            var captureDevices = WindowsAudioDevices.Enumerate(AudioDeviceFlow.Capture)
+                .Where(x => x.IsActive).ToList();
+            var renderDevices = WindowsAudioDevices.Enumerate(AudioDeviceFlow.Render)
+                .Where(x => x.IsActive).ToList();
+
+            CaptureDeviceBox.ItemsSource = captureDevices;
+            RenderDeviceBox.ItemsSource = renderDevices;
+            CaptureDeviceBox.SelectedItem = Pick(captureDevices, _state.CaptureDeviceId);
+            RenderDeviceBox.SelectedItem = Pick(renderDevices, _state.RenderDeviceId);
+
+            if (captureDevices.Count == 0 || renderDevices.Count == 0)
+                StatusText.Text = "Windows did not report an active microphone or playback endpoint. Connect/enable the device and refresh.";
+            else
+                StatusText.Text = $"Found {captureDevices.Count} active capture endpoint(s) and {renderDevices.Count} active playback endpoint(s).";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Device enumeration failed: {ex.Message}";
+        }
+    }
+
+    private static AudioEndpoint? Pick(IReadOnlyList<AudioEndpoint> devices, string? savedId) =>
+        devices.FirstOrDefault(x => !string.IsNullOrWhiteSpace(savedId) &&
+                                    string.Equals(x.Id, savedId, StringComparison.OrdinalIgnoreCase))
+        ?? devices.FirstOrDefault(x => x.IsDefault)
+        ?? devices.FirstOrDefault();
+
+    private void Start_Click(object sender, RoutedEventArgs e)
+    {
+        if (CaptureDeviceBox.SelectedItem is not AudioEndpoint capture ||
+            RenderDeviceBox.SelectedItem is not AudioEndpoint render)
+        {
+            StatusText.Text = "Select an active physical microphone and playback device first.";
+            return;
+        }
+
+        try
+        {
+            _store.UpdateAudioDevices(capture.Id, render.Id);
+            _engine.StartPhysicalAudio(capture.Id, render.Id);
+            StatusText.Text = "WASAPI host is starting…";
+            RefreshStatus();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Could not start audio: {ex.Message}";
+        }
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _engine.StopPhysicalAudio();
+            StatusText.Text = "Physical audio host stopped.";
+            RefreshStatus();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Could not stop audio cleanly: {ex.Message}";
+        }
+    }
+
+    private void RefreshStatus()
+    {
+        var status = _engine.GetAudioHostStatus();
+        var hasHost = status.State is 0 or 1 or 3;
+        StartButton.IsEnabled = !hasHost;
+        StopButton.IsEnabled = hasHost;
+
+        if (status.State == 0)
+        {
+            StatusText.Text = "WASAPI host is starting and opening the selected devices…";
+        }
+        else if (status.State == 1)
+        {
+            StatusText.Text = $"Running · {status.SampleRate} Hz · capture buffer {status.CaptureBufferFrames} frames · render buffer {status.RenderBufferFrames} frames.";
+            DiagnosticsText.Text = $"Captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · capture FIFO drops {status.CaptureOverruns:N0} · microphone underrun frames {status.RenderUnderruns:N0}.";
+        }
+        else if (status.State == 3)
+        {
+            StatusText.Text = $"WASAPI failed: HRESULT 0x{unchecked((uint)status.LastError):X8}. Check privacy access and device availability, then refresh/retry.";
+            DiagnosticsText.Text = "No automatic device switching is performed yet.";
+        }
+        else
+        {
+            StatusText.Text = "Physical audio host stopped.";
+            DiagnosticsText.Text = "No audio frames processed.";
+        }
+    }
+}
