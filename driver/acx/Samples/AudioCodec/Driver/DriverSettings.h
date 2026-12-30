@@ -5,6 +5,15 @@ Derived for MixPilot. See LICENSE-MICROSOFT-MS-PL.txt.
 
 #pragma once
 
+// Retain the original sample identifiers required by the compiled-but-unused
+// capture helper translation unit. Device.cpp never registers a capture circuit.
+DEFINE_GUID(CODEC_CAPTURE_COMPONENT_GUID, 0xc3ee9ec6, 0x8e8c, 0x49e9, 0xaf, 0x4b, 0xa7, 0xfc, 0x28, 0xe9, 0xd2, 0xe7);
+DEFINE_GUID(MIC_CUSTOM_NAME, 0xd5649dc4, 0x2fa2, 0x418b, 0xb2, 0x78, 0x39, 0x07, 0x64, 0x6b, 0x03, 0x0e);
+DEFINE_GUID(CODEC_RENDER_COMPONENT_GUID, 0xd03deb75, 0xe5b2, 0x45f7, 0x91, 0xfa, 0xf7, 0xae, 0x42, 0xdd, 0x0f, 0xe0);
+
+DECLARE_CONST_UNICODE_STRING(captureCircuitName, L"Microphone0");
+DECLARE_CONST_UNICODE_STRING(renderCircuitName, L"Speaker0");
+
 // Five independent render circuit identities. These are MixPilot-specific
 // identifiers; do not reuse the sample AudioCodec component GUIDs.
 DEFINE_GUID(MIXPILOT_GAME_COMPONENT_GUID,  0x6c0c7cc7, 0x1497, 0x4a98, 0x91, 0xd8, 0x8a, 0x3b, 0x4d, 0x18, 0xa1, 0x01);
