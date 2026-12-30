@@ -19,6 +19,28 @@ void near(float actual, float expected, const char* message) {
 }
 
 int main() {
+#if defined(_WIN32)
+    MP_AudioDeviceList* renderDevices = mp_audio_device_list_create(0);
+    require(renderDevices != nullptr, "Windows render endpoint catalog is created");
+    require(mp_audio_device_list_error(renderDevices) == 0, "render endpoint enumeration succeeds");
+    const uint32_t renderCount = mp_audio_device_list_count(renderDevices);
+    for (uint32_t i = 0; i < renderCount; ++i) {
+        MP_AudioDeviceInfo device{};
+        require(mp_audio_device_list_get(renderDevices, i, &device) == 1, "render endpoint can be read");
+        require(device.flow == 0, "render endpoint has render flow");
+        require(device.id[0] != L'\\0', "render endpoint has a stable device ID");
+        require(device.name[0] != L'\\0', "render endpoint has a friendly name");
+    }
+    require(mp_audio_device_list_get(renderDevices, renderCount, nullptr) == 0,
+            "endpoint catalog rejects an invalid read");
+    mp_audio_device_list_destroy(renderDevices);
+
+    MP_AudioDeviceList* captureDevices = mp_audio_device_list_create(1);
+    require(captureDevices != nullptr, "Windows capture endpoint catalog is created");
+    require(mp_audio_device_list_error(captureDevices) == 0, "capture endpoint enumeration succeeds");
+    mp_audio_device_list_destroy(captureDevices);
+    require(mp_audio_device_list_create(2) == nullptr, "invalid endpoint flow is rejected");
+#endif
     MP_Engine* engine = mp_engine_create(2, 48000);
     require(engine != nullptr, "native engine is created");
 
