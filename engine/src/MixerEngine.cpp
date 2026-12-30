@@ -214,10 +214,10 @@ void MixerEngine::process(
                 right = std::clamp(right, -limiterCeiling, limiterCeiling);
             }
 
-            outputPeak = std::max(outputPeak, std::max(std::fabs(left), std::fabs(right)));
             // Mute/disable/solo transitions fade to silence over the same short ramp.
             left *= state.smoothedActive;
             right *= state.smoothedActive;
+            outputPeak = std::max(outputPeak, std::max(std::fabs(left), std::fabs(right)));
             const float leftPan = state.smoothedPan > 0.0F ? (1.0F - state.smoothedPan) : 1.0F;
             const float rightPan = state.smoothedPan < 0.0F ? (1.0F + state.smoothedPan) : 1.0F;
             const float mixLeftGain = state.smoothedMixSend * leftPan;
