@@ -1,0 +1,69 @@
+name: Windows build
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test Windows x64
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check build tools
+        shell: pwsh
+        run: |
+          cmake --version
+          dotnet --info
+
+      - name: Configure native engine
+        run: cmake -S engine -B engine/build-win -A x64
+
+      - name: Build native engine and tests
+        run: cmake --build engine/build-win --config Release --parallel
+
+      - name: Run native tests
+        working-directory: engine/build-win
+        run: ctest -C Release --output-on-failure
+
+      - name: Publish WPF application
+        run: dotnet publish desktop/MixPilot.Desktop/MixPilot.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/MixPilot
+
+      - name: Verify native DLL is packaged
+        shell: pwsh
+        run: |
+          $dll = "artifacts/MixPilot/MixPilotNative.dll"
+          if (-not (Test-Path $dll)) {
+            Write-Error "MixPilotNative.dll was not copied to the publish directory."
+            Get-ChildItem -Recurse artifacts
+            exit 1
+          }
+
+      - name: Create ZIP package
+        shell: pwsh
+        run: Compress-Archive -Path "artifacts/MixPilot/*" -DestinationPath "artifacts/MixPilot-Windows-x64.zip" -Force
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixPilot-Windows-x64
+          path: artifacts/MixPilot-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
