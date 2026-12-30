@@ -12,6 +12,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] C++ DSP core with dual-bus summing, three-band EQ, gate, compressor and peak limiter.
 - [x] Exported C ABI and native engine/API tests.
 - [x] Desktop settings persistence.
+- [x] Click-free 5 ms smoothing for channel gain/sends/pan, mute/enable/solo transitions and bus masters.
 - [x] Windows cloud-build workflow added.
 - [ ] Verify a successful Windows Actions build and inspect the ZIP artifact.
 - [ ] Verify Android Actions build and APK on a physical phone.
