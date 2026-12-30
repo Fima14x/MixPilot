@@ -35,6 +35,8 @@
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock Text="MixPilot" FontSize="25" FontWeight="SemiBold" />
                     <TextBlock Text="Audio mixer" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+                    <Button Content="AUDIO DEVICES" Click="OpenAudioSetup" FontSize="10" Padding="7,3"
+                            HorizontalAlignment="Left" Margin="0,6,0,0" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Margin="28,0,0,0" VerticalAlignment="Center">
                     <TextBlock x:Name="EngineStatus" Text="DSP core: loading…" FontSize="12" />
@@ -124,7 +126,7 @@
             </Grid>
         </Border>
         <DockPanel Grid.Row="3">
-            <TextBlock Text="Local control · LAN only · audio devices and virtual driver are not connected in this build" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+            <TextBlock Text="Physical MIC → HEADPHONES WASAPI path · virtual app endpoints and MIX capture driver pending" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
             <TextBlock DockPanel.Dock="Right" Text="MixPilot 0.3.0-dev" FontSize="11" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" />
         </DockPanel>
     </Grid>
