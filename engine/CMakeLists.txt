@@ -23,9 +23,15 @@ else()
     target_compile_options(mixpilot_engine PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-add_library(mixpilot_native SHARED src/MixPilotNative.cpp)
+add_library(mixpilot_native SHARED
+    src/MixPilotNative.cpp
+    src/WasapiDevices.cpp
+)
 target_include_directories(mixpilot_native PUBLIC include)
 target_link_libraries(mixpilot_native PRIVATE mixpilot_engine)
+if(WIN32)
+    target_link_libraries(mixpilot_native PRIVATE ole32 propsys)
+endif()
 target_compile_definitions(mixpilot_native PRIVATE MIXPILOT_NATIVE_EXPORTS)
 set_target_properties(mixpilot_native PROPERTIES OUTPUT_NAME "MixPilotNative")
 
