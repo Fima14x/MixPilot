@@ -1,41 +1,78 @@
-# Development roadmap
+# MixPilot development roadmap — non-VST scope
 
-## Milestone 0 — Native control foundation (in progress)
-- [x] Native Windows WPF desktop shell (not a browser wrapper).
-- [x] Native Android remote app, landscape orientation, six strips in one row.
-- [x] Both per-channel sends (MIX and HEADPHONES) visible simultaneously on desktop and phone.
-- [x] Per-channel Mute/Solo and Gate/EQ/Compressor/Limiter switches.
-- [x] Local TCP pairing with a six-digit session code (up to four clients) and live state synchronization.
+VST/VST3 hosting is explicitly excluded from the current product scope. Do not treat it as a milestone or blocker.
+
+## Milestone 0 — Control foundation
+
+- [x] Native Windows WPF desktop shell.
+- [x] Native Android remote app, landscape orientation.
+- [x] Six initial strips and independent MIX / HEADPHONES sends in the UI.
+- [x] Channel Mute/Solo and built-in effect controls.
+- [x] Local TCP pairing and live state synchronization.
 - [x] C++ DSP core with dual-bus summing, three-band EQ, gate, compressor and peak limiter.
-- [x] Exported C ABI for the desktop app.
-- [x] C++ engine and C API tests.
-- [x] Built-in processing parameters editable on both native clients and persisted on the PC.
-- [ ] Build and test the WPF app on Windows.
-- [ ] Build and test the Android APK on a physical phone.
+- [x] Exported C ABI and native engine/API tests.
+- [x] Desktop settings persistence.
+- [x] Windows cloud-build workflow added.
+- [ ] Verify a successful Windows Actions build and inspect the ZIP artifact.
+- [ ] Verify Android Actions build and APK on a physical phone.
 
-## Milestone 1 — Real Windows audio I/O
-- [ ] WASAPI capture/render adapters.
-- [ ] Enumerate and select physical mic/headphones.
-- [ ] Per-channel buffers, meters and clipping/dropout diagnostics.
-- [ ] Stable buffer-size/sample-rate handling and sample-rate conversion.
-- [ ] Parameter smoothing and real-time stress tests on Windows.
+## Milestone 1 — Windows endpoint catalog
 
-## Milestone 2 — Windows virtual devices
-- [ ] Derive a driver from Microsoft's SysVAD sample.
-- [ ] Expose five virtual playback endpoints and two virtual capture endpoints.
-- [ ] Replace sample/loopback behavior with an actual transport to the audio engine.
-- [ ] Installer, signing, upgrade and rollback.
+- [x] Native Core Audio render/capture endpoint enumeration API.
+- [x] Device ID, friendly name, Windows state and default marker in native API.
+- [x] WPF P/Invoke wrapper for the endpoint catalog.
+- [ ] Windows CI build/test confirms ABI layout and endpoint enumeration.
+- [ ] Connect catalog to device settings and persist physical device IDs (only after the actual audio host can open those devices).
 
-## Milestone 3 — VST3 hosting
-- [ ] Integrate the official Steinberg VST 3 SDK.
-- [ ] Scan plug-in folders and display a plug-in browser.
-- [ ] Load stereo effects per channel and bus.
-- [ ] Parameter automation, state persistence and plug-in editor windows.
-- [ ] Crash isolation / bypass strategy and latency compensation.
+## Milestone 2 — Physical WASAPI audio host
 
-## Milestone 4 — Production application
-- [ ] Profiles with independent state snapshots.
-- [ ] QR pairing, device management and revocation.
-- [ ] Reconnect behavior and authenticated encrypted LAN transport.
-- [ ] Latency, dropout and CPU diagnostics.
-- [ ] Automated tests on Windows 11 with real audio devices.
+- [ ] WASAPI event-driven microphone capture.
+- [ ] WASAPI event-driven physical headphones/speakers render.
+- [ ] Actual live audio buffers connected to C++ DSP engine.
+- [ ] Physical device selection and persistence.
+- [ ] Sample rate / channel format negotiation and conversion.
+- [ ] Buffer-size management, latency/dropout meters and error diagnostics.
+- [ ] Device loss, reconnect and service lifecycle recovery.
+- [ ] Tests on real Windows audio hardware.
+
+## Milestone 3 — Virtual Windows audio endpoints
+
+- [ ] Research and select a maintained Windows driver architecture (investigate Microsoft SysVAD and current WDK guidance).
+- [ ] Five actual virtual render endpoints: GAME, CHAT, MEDIA, AUX 1, AUX 2.
+- [ ] One actual virtual capture endpoint: MIX.
+- [ ] Driver-to-user-mode transport with bounded ring buffers and real-time-safe synchronization.
+- [ ] Connect each virtual render stream to the matching C++ engine input.
+- [ ] Connect MIX BUS to the virtual capture endpoint.
+- [ ] Test independent playback endpoint selection in actual applications/games.
+- [ ] Driver package, install/update/repair/uninstall and rollback.
+- [ ] Test-signed driver validation in a disposable Windows VM or dedicated test machine.
+- [ ] Production signing/distribution approach documented.
+
+## Milestone 4 — Complete DSP and routing
+
+- [ ] Verify all channel DSP parameters affect real live audio.
+- [ ] Complete gate/expander timing and EQ/compressor controls.
+- [ ] Improve limiter and add robust clipping/headroom handling.
+- [ ] Complete MIC input/output gain and processing chain.
+- [ ] Implement and test genuine microphone noise suppression (no placeholder switch).
+- [ ] Verify all six strips feed both buses independently.
+- [ ] Verify MIX and HEADPHONES bus isolation using loopback/capture tests.
+- [ ] Actual channel/bus meters and diagnostics.
+
+## Milestone 5 — Production operation
+
+- [ ] Service lifecycle independent of WPF and Android connectivity.
+- [ ] Safe settings migration, atomic persistence and recovery from corrupt settings.
+- [ ] Profiles / saved mixer snapshots.
+- [ ] Resilient Android reconnect and full state synchronization.
+- [ ] Secure device pairing, authentication and encrypted LAN transport.
+- [ ] Installer, upgrade, repair, rollback and uninstall tested from a clean system.
+- [ ] Real Windows hardware integration matrix and stress tests.
+- [ ] Verify app, service and driver artifacts before release.
+- [ ] Update user documentation with supported Windows versions, known limitations and installation requirements.
+
+## Release acceptance
+
+The product is not complete until Windows exposes five functional MixPilot playback devices and a functional MixPilot MIX recording device, real audio passes through the correct channels, the two buses work independently, physical MIC and headphones are usable, built-in DSP works on live audio, Android controls the PC without being part of the audio path, and install/recovery/build procedures have been validated.
+
+A compiling EXE/APK, UI controls, device names, or DSP unit tests alone do not satisfy release acceptance.
