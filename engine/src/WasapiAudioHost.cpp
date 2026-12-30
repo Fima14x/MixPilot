@@ -37,6 +37,7 @@ struct MP_AudioHost {
     std::atomic<uint32_t> render_buffer_frames{0};
     std::atomic<uint32_t> capture_fifo_frames{0};
     std::atomic<int32_t> capture_drift_ppm{0};
+    std::atomic<uint32_t> loopback_active_mask{0};
     std::atomic<bool> stop_requested{false};
 #if defined(_WIN32)
     HANDLE stop_event{nullptr};
@@ -57,6 +58,10 @@ public:
     UniqueHandle& operator=(const UniqueHandle&) = delete;
     HANDLE get() const noexcept { return value_; }
     explicit operator bool() const noexcept { return value_ != nullptr; }
+    void reset(HANDLE value = nullptr) noexcept {
+        if (value_) CloseHandle(value_);
+        value_ = value;
+    }
 private:
     HANDLE value_;
 };
@@ -103,7 +108,8 @@ HRESULT createAudioClient(
     IMMDevice* device,
     HANDLE eventHandle,
     ComPtr<IAudioClient>& audioClient,
-    uint32_t& bufferFrames) {
+    uint32_t& bufferFrames,
+    bool loopback = false) {
     HRESULT hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
         reinterpret_cast<void**>(audioClient.GetAddressOf()));
     if (FAILED(hr)) return hr;
@@ -119,7 +125,8 @@ HRESULT createAudioClient(
 
     const DWORD flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
         AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
-        AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY |
+        (loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0);
 
     // In shared-mode event-driven operation both duration arguments must be zero.
     hr = audioClient->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 0, 0, &format, nullptr);
@@ -136,7 +143,11 @@ void setHostError(MP_AudioHost* host, HRESULT error) noexcept {
     host->state.store(3, std::memory_order_release);
 }
 
-void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring renderId) {
+void runAudioHost(
+    MP_AudioHost* host,
+    std::wstring captureId,
+    std::wstring renderId,
+    std::array<std::wstring, kMixerChannels - 1> loopbackIds) {
     ComApartment apartment;
     if (FAILED(apartment.result())) {
         setHostError(host, apartment.result());
@@ -147,77 +158,164 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
     // Failure is non-fatal: the audio path can still run at normal thread priority.
     MmcssRegistration mmcss;
 
-    UniqueHandle captureEvent(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     UniqueHandle renderEvent(CreateEventW(nullptr, FALSE, FALSE, nullptr));
-    if (!captureEvent || !renderEvent) {
+    if (!renderEvent) {
         setHostError(host, HRESULT_FROM_WIN32(GetLastError()));
         return;
     }
 
     ComPtr<IMMDeviceEnumerator> enumerator;
-    ComPtr<IMMDevice> captureDevice;
+    ComPtr<IMMDevice> micDevice;
     ComPtr<IMMDevice> renderDevice;
-    ComPtr<IAudioClient> captureAudio;
     ComPtr<IAudioClient> renderAudio;
-    ComPtr<IAudioCaptureClient> captureClient;
     ComPtr<IAudioRenderClient> renderClient;
-    bool captureStarted = false;
-    bool renderStarted = false;
+    std::array<ComPtr<IAudioClient>, kMixerChannels> sourceAudio{};
+    std::array<ComPtr<IAudioCaptureClient>, kMixerChannels> sourceClients{};
+    std::array<UniqueHandle, kMixerChannels> sourceEvents{};
+    std::array<uint32_t, kMixerChannels> sourceBufferFrames{};
+    std::array<bool, kMixerChannels> sourceStarted{};
+    std::array<bool, kMixerChannels> sourceActive{};
+
+    constexpr uint32_t micChannel = kMixerChannels - 1;
     HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
         IID_PPV_ARGS(&enumerator));
-    if (SUCCEEDED(hr)) hr = openEndpoint(enumerator.Get(), eCapture, captureId, captureDevice);
-    if (SUCCEEDED(hr)) hr = openEndpoint(enumerator.Get(), eRender, renderId, renderDevice);
+    if (SUCCEEDED(hr))
+        hr = openEndpoint(enumerator.Get(), eCapture, captureId, micDevice);
+    if (SUCCEEDED(hr))
+        hr = openEndpoint(enumerator.Get(), eRender, renderId, renderDevice);
 
-    uint32_t captureBufferFrames = 0;
+    // The physical microphone is required. Each MixPilot playback endpoint is
+    // optional until the virtual driver is installed; an unavailable strip
+    // stays silent without preventing the other sources from running.
+    if (SUCCEEDED(hr)) {
+        sourceEvents[micChannel].reset(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+        if (!sourceEvents[micChannel])
+            hr = HRESULT_FROM_WIN32(GetLastError());
+    }
+    if (SUCCEEDED(hr))
+        hr = createAudioClient(micDevice.Get(), sourceEvents[micChannel].get(),
+            sourceAudio[micChannel], sourceBufferFrames[micChannel]);
+    if (SUCCEEDED(hr))
+        hr = sourceAudio[micChannel]->GetService(IID_PPV_ARGS(&sourceClients[micChannel]));
+
+    if (SUCCEEDED(hr))
+        hr = createAudioClient(renderDevice.Get(), renderEvent.get(), renderAudio, host->render_buffer_frames.emplace(0));
+    // GetBufferSize is obtained directly below; do not use the status atomic as an
+    // out-parameter, because the host status is shared with the UI.
     uint32_t renderBufferFrames = 0;
-    if (SUCCEEDED(hr))
-        hr = createAudioClient(captureDevice.Get(), captureEvent.get(), captureAudio, captureBufferFrames);
-    if (SUCCEEDED(hr))
-        hr = createAudioClient(renderDevice.Get(), renderEvent.get(), renderAudio, renderBufferFrames);
-    if (SUCCEEDED(hr))
-        hr = captureAudio->GetService(IID_PPV_ARGS(&captureClient));
+    if (SUCCEEDED(hr)) {
+        hr = renderAudio->GetBufferSize(&renderBufferFrames);
+    }
     if (SUCCEEDED(hr))
         hr = renderAudio->GetService(IID_PPV_ARGS(&renderClient));
 
-    if (SUCCEEDED(hr)) {
-        hr = captureAudio->Start();
-        captureStarted = SUCCEEDED(hr);
-    }
-    if (SUCCEEDED(hr)) {
-        hr = renderAudio->Start();
-        renderStarted = SUCCEEDED(hr);
-    }
     if (FAILED(hr)) {
-        if (renderStarted) renderAudio->Stop();
-        if (captureStarted) captureAudio->Stop();
         setHostError(host, hr);
         return;
     }
 
-    if (captureBufferFrames == 0 || captureBufferFrames > 65536 ||
-        renderBufferFrames == 0 || renderBufferFrames > 65536) {
-        setHostError(host, E_INVALIDARG);
-        captureAudio->Stop();
-        renderAudio->Stop();
-        return;
-    }
-    host->capture_buffer_frames.store(captureBufferFrames, std::memory_order_relaxed);
+    host->capture_buffer_frames.store(sourceBufferFrames[micChannel], std::memory_order_relaxed);
     host->render_buffer_frames.store(renderBufferFrames, std::memory_order_relaxed);
 
-    // All callback buffers and the capture FIFO are allocated before entering the
-    // event loop. The event loop is the sole FIFO producer and consumer.
-    std::vector<float> fifoLeft(kCaptureFifoFrames, 0.0F);
-    std::vector<float> fifoRight(kCaptureFifoFrames, 0.0F);
-    size_t fifoRead = 0;
-    size_t fifoWrite = 0;
-    size_t fifoCount = 0;
-    // Keep a small, bounded target occupancy and continuously trim the
-    // capture-to-render ratio so independent device clocks cannot walk apart.
-    const size_t targetFifoFrames = std::clamp<size_t>(
-        static_cast<size_t>(captureBufferFrames) + static_cast<size_t>(renderBufferFrames),
-        960, kCaptureFifoFrames / 2);
-    double fifoReadPhase = 0.0;
-    mixpilot::AdaptiveFifoClock fifoClock;
+    // Open loopback capture clients on the five MixPilot render endpoints.
+    // WASAPI captures the audio each application sends to its selected endpoint.
+    for (uint32_t channel = 0; channel < micChannel; ++channel) {
+        if (loopbackIds[channel].empty())
+            continue;
+
+        HRESULT loopbackHr = S_OK;
+        ComPtr<IMMDevice> loopbackDevice;
+        sourceEvents[channel].reset(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+        if (!sourceEvents[channel]) {
+            continue;
+        }
+
+        loopbackHr = openEndpoint(enumerator.Get(), eRender, loopbackIds[channel], loopbackDevice);
+        if (SUCCEEDED(loopbackHr)) {
+            loopbackHr = createAudioClient(loopbackDevice.Get(), sourceEvents[channel].get(),
+                sourceAudio[channel], sourceBufferFrames[channel], true);
+        }
+        if (SUCCEEDED(loopbackHr)) {
+            loopbackHr = sourceAudio[channel]->GetService(IID_PPV_ARGS(&sourceClients[channel]));
+        }
+
+        if (FAILED(loopbackHr)) {
+            sourceClients[channel].Reset();
+            sourceAudio[channel].Reset();
+            sourceEvents[channel].reset();
+        }
+    }
+
+    // Start the microphone capture first; if it fails, the selected physical
+    // input is unavailable and there is no useful host to keep alive.
+    hr = sourceAudio[micChannel]->Start();
+    if (FAILED(hr)) {
+        setHostError(host, hr);
+        return;
+    }
+    sourceStarted[micChannel] = true;
+    sourceActive[micChannel] = true;
+
+    uint32_t loopbackMask = 0;
+    for (uint32_t channel = 0; channel < micChannel; ++channel) {
+        if (!sourceAudio[channel])
+            continue;
+
+        const HRESULT loopbackHr = sourceAudio[channel]->Start();
+        if (SUCCEEDED(loopbackHr)) {
+            sourceStarted[channel] = true;
+            sourceActive[channel] = true;
+            loopbackMask |= (1u << channel);
+        } else {
+            sourceClients[channel].Reset();
+            sourceAudio[channel].Reset();
+            sourceEvents[channel].reset();
+        }
+    }
+    host->loopback_active_mask.store(loopbackMask, std::memory_order_relaxed);
+
+    if (renderBufferFrames == 0 || renderBufferFrames > 65536) {
+        setHostError(host, E_INVALIDARG);
+        for (uint32_t channel = 0; channel < kMixerChannels; ++channel)
+            if (sourceStarted[channel]) sourceAudio[channel]->Stop();
+        return;
+    }
+    for (uint32_t channel = 0; channel < kMixerChannels; ++channel) {
+        if (sourceActive[channel] &&
+            (sourceBufferFrames[channel] == 0 || sourceBufferFrames[channel] > 65536)) {
+            setHostError(host, E_INVALIDARG);
+            for (uint32_t stopChannel = 0; stopChannel < kMixerChannels; ++stopChannel)
+                if (sourceStarted[stopChannel]) sourceAudio[stopChannel]->Stop();
+            return;
+        }
+    }
+
+    hr = renderAudio->Start();
+    if (FAILED(hr)) {
+        for (uint32_t channel = 0; channel < kMixerChannels; ++channel)
+            if (sourceStarted[channel]) sourceAudio[channel]->Stop();
+        setHostError(host, hr);
+        return;
+    }
+
+    // Allocate all FIFO and processing buffers before the event loop.
+    std::array<std::vector<float>, kMixerChannels> fifoLeft;
+    std::array<std::vector<float>, kMixerChannels> fifoRight;
+    std::array<size_t, kMixerChannels> fifoRead{};
+    std::array<size_t, kMixerChannels> fifoWrite{};
+    std::array<size_t, kMixerChannels> fifoCount{};
+    std::array<double, kMixerChannels> fifoReadPhase{};
+    std::array<mixpilot::AdaptiveFifoClock, kMixerChannels> fifoClock;
+    std::array<size_t, kMixerChannels> targetFifoFrames{};
+    for (uint32_t channel = 0; channel < kMixerChannels; ++channel) {
+        fifoLeft[channel].resize(kCaptureFifoFrames, 0.0F);
+        fifoRight[channel].resize(kCaptureFifoFrames, 0.0F);
+        if (sourceActive[channel]) {
+            targetFifoFrames[channel] = std::clamp<size_t>(
+                static_cast<size_t>(sourceBufferFrames[channel]) + static_cast<size_t>(renderBufferFrames),
+                960, kCaptureFifoFrames / 2);
+        }
+    }
 
     std::array<std::vector<float>, kMixerChannels> inputLeft;
     std::array<std::vector<float>, kMixerChannels> inputRight;
@@ -235,74 +333,111 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
     std::vector<float> headphonesLeft(renderBufferFrames);
     std::vector<float> headphonesRight(renderBufferFrames);
 
-    host->state.store(1, std::memory_order_release);
-    HANDLE waitHandles[3]{ host->stop_event, captureEvent.get(), renderEvent.get() };
-    bool running = true;
-    while (running && !host->stop_requested.load(std::memory_order_acquire)) {
-        const DWORD wait = WaitForMultipleObjects(3, waitHandles, FALSE, 5000);
-        if (wait == WAIT_OBJECT_0) {
-            break;
-        }
-        if (wait == WAIT_TIMEOUT) {
-            // Periodic wake-up is a liveness check; the audio clients remain event driven.
+    // Construct the wait set once. It contains only streams that successfully
+    // started, followed by the physical render event.
+    std::array<HANDLE, kMixerChannels + 2> waitHandles{};
+    std::array<uint32_t, kMixerChannels> waitSourceChannels{};
+    DWORD waitHandleCount = 1;
+    waitHandles[0] = host->stop_event;
+    for (uint32_t channel = 0; channel < kMixerChannels; ++channel) {
+        if (!sourceActive[channel])
             continue;
+        waitHandles[waitHandleCount] = sourceEvents[channel].get();
+        waitSourceChannels[waitHandleCount - 1] = channel;
+        ++waitHandleCount;
+    }
+    const DWORD renderWaitIndex = waitHandleCount;
+    waitHandles[waitHandleCount++] = renderEvent.get();
+
+    host->state.store(1, std::memory_order_release);
+    bool running = true;
+
+    auto drainCapture = [&](uint32_t channel) -> bool {
+        auto deactivateOptionalSource = [&]() {
+            sourceActive[channel] = false;
+            loopbackMask &= ~(1u << channel);
+            host->loopback_active_mask.store(loopbackMask, std::memory_order_relaxed);
+            if (sourceStarted[channel]) sourceAudio[channel]->Stop();
+            sourceStarted[channel] = false;
+            sourceClients[channel].Reset();
+            sourceAudio[channel].Reset();
+        };
+
+        for (;;) {
+            UINT32 packetFrames = 0;
+            HRESULT captureHr = sourceClients[channel]->GetNextPacketSize(&packetFrames);
+            if (FAILED(captureHr)) {
+                if (channel == micChannel) {
+                    setHostError(host, captureHr);
+                    return false;
+                }
+                deactivateOptionalSource();
+                return true;
+            }
+            if (packetFrames == 0)
+                return true;
+
+            BYTE* packet = nullptr;
+            UINT32 frames = 0;
+            DWORD flags = 0;
+            captureHr = sourceClients[channel]->GetBuffer(&packet, &frames, &flags, nullptr, nullptr);
+            if (FAILED(captureHr)) {
+                if (channel == micChannel) {
+                    setHostError(host, captureHr);
+                    return false;
+                }
+                deactivateOptionalSource();
+                return true;
+            }
+
+            const float* samples = reinterpret_cast<const float*>(packet);
+            for (UINT32 frame = 0; frame < frames; ++frame) {
+                float left = 0.0F;
+                float right = 0.0F;
+                if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) == 0 && samples) {
+                    left = samples[frame * 2];
+                    right = samples[frame * 2 + 1];
+                }
+                if (fifoCount[channel] == kCaptureFifoFrames) {
+                    fifoRead[channel] = (fifoRead[channel] + 1) % kCaptureFifoFrames;
+                    --fifoCount[channel];
+                    host->capture_overruns.fetch_add(1, std::memory_order_relaxed);
+                }
+                fifoLeft[channel][fifoWrite[channel]] = left;
+                fifoRight[channel][fifoWrite[channel]] = right;
+                fifoWrite[channel] = (fifoWrite[channel] + 1) % kCaptureFifoFrames;
+                ++fifoCount[channel];
+            }
+            host->captured_frames.fetch_add(frames, std::memory_order_relaxed);
+            captureHr = sourceClients[channel]->ReleaseBuffer(frames);
+            if (FAILED(captureHr)) {
+                if (channel == micChannel) {
+                    setHostError(host, captureHr);
+                    return false;
+                }
+                deactivateOptionalSource();
+                return true;
+            }
         }
+    };
+
+    while (running && !host->stop_requested.load(std::memory_order_acquire)) {
+        const DWORD wait = WaitForMultipleObjects(waitHandleCount, waitHandles.data(), FALSE, 5000);
+        if (wait == WAIT_OBJECT_0)
+            break;
+        if (wait == WAIT_TIMEOUT)
+            continue;
         if (wait == WAIT_FAILED) {
             setHostError(host, HRESULT_FROM_WIN32(GetLastError()));
             break;
         }
 
-        if (wait == WAIT_OBJECT_0 + 1) {
-            for (;;) {
-                UINT32 packetFrames = 0;
-                hr = captureClient->GetNextPacketSize(&packetFrames);
-                if (FAILED(hr)) {
-                    setHostError(host, hr);
-                    running = false;
-                    break;
-                }
-                if (packetFrames == 0) break;
-
-                BYTE* packet = nullptr;
-                UINT32 frames = 0;
-                DWORD flags = 0;
-                hr = captureClient->GetBuffer(&packet, &frames, &flags, nullptr, nullptr);
-                if (FAILED(hr)) {
-                    setHostError(host, hr);
-                    running = false;
-                    break;
-                }
-
-                const float* samples = reinterpret_cast<const float*>(packet);
-                for (UINT32 frame = 0; frame < frames; ++frame) {
-                    float left = 0.0F;
-                    float right = 0.0F;
-                    if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) == 0 && samples) {
-                        left = samples[frame * 2];
-                        right = samples[frame * 2 + 1];
-                    }
-                    if (fifoCount == kCaptureFifoFrames) {
-                        fifoRead = (fifoRead + 1) % kCaptureFifoFrames;
-                        --fifoCount;
-                        host->capture_overruns.fetch_add(1, std::memory_order_relaxed);
-                    }
-                    fifoLeft[fifoWrite] = left;
-                    fifoRight[fifoWrite] = right;
-                    fifoWrite = (fifoWrite + 1) % kCaptureFifoFrames;
-                    ++fifoCount;
-                }
-                host->captured_frames.fetch_add(frames, std::memory_order_relaxed);
-                host->capture_fifo_frames.store(static_cast<uint32_t>(fifoCount), std::memory_order_relaxed);
-                hr = captureClient->ReleaseBuffer(frames);
-                if (FAILED(hr)) {
-                    setHostError(host, hr);
-                    running = false;
-                    break;
-                }
-            }
-        }
-
-        if (running && wait == WAIT_OBJECT_0 + 2) {
+        const DWORD signaledIndex = wait - WAIT_OBJECT_0;
+        if (signaledIndex > 0 && signaledIndex < renderWaitIndex) {
+            const uint32_t channel = waitSourceChannels[signaledIndex - 1];
+            if (sourceActive[channel])
+                running = drainCapture(channel);
+        } else if (signaledIndex == renderWaitIndex) {
             UINT32 padding = 0;
             hr = renderAudio->GetCurrentPadding(&padding);
             if (FAILED(hr) || padding > renderBufferFrames) {
@@ -311,7 +446,8 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
             }
 
             const UINT32 frames = renderBufferFrames - padding;
-            if (frames == 0) continue;
+            if (frames == 0)
+                continue;
 
             BYTE* outputBytes = nullptr;
             hr = renderClient->GetBuffer(frames, &outputBytes);
@@ -320,47 +456,55 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
                 break;
             }
 
-            for (uint32_t channel = 0; channel < kMixerChannels - 1; ++channel) {
-                std::fill_n(inputLeft[channel].data(), frames, 0.0F);
-                std::fill_n(inputRight[channel].data(), frames, 0.0F);
-            }
-
-            // Positive correction consumes source frames faster when capture
-            // is arriving faster than render. The helper is bounded to +/-1000 ppm.
-            const double readStep = fifoClock.update(fifoCount, targetFifoFrames);
-            host->capture_drift_ppm.store(fifoClock.correctionPpm(), std::memory_order_relaxed);
-
             uint64_t missingFrames = 0;
-            for (UINT32 frame = 0; frame < frames; ++frame) {
-                if (fifoCount == 0) {
-                    inputLeft[kMixerChannels - 1][frame] = 0.0F;
-                    inputRight[kMixerChannels - 1][frame] = 0.0F;
-                    fifoReadPhase = 0.0;
-                    ++missingFrames;
+            uint32_t maxFifoFill = 0;
+            int32_t worstDriftPpm = 0;
+            for (uint32_t channel = 0; channel < kMixerChannels; ++channel) {
+                if (!sourceActive[channel]) {
+                    std::fill_n(inputLeft[channel].data(), frames, 0.0F);
+                    std::fill_n(inputRight[channel].data(), frames, 0.0F);
                     continue;
                 }
 
-                const size_t nextIndex = (fifoRead + 1) % kCaptureFifoFrames;
-                const float sample0Left = fifoLeft[fifoRead];
-                const float sample0Right = fifoRight[fifoRead];
-                const float sample1Left = fifoCount > 1 ? fifoLeft[nextIndex] : sample0Left;
-                const float sample1Right = fifoCount > 1 ? fifoRight[nextIndex] : sample0Right;
-                const float fraction = static_cast<float>(fifoReadPhase);
-                inputLeft[kMixerChannels - 1][frame] =
-                    sample0Left + (sample1Left - sample0Left) * fraction;
-                inputRight[kMixerChannels - 1][frame] =
-                    sample0Right + (sample1Right - sample0Right) * fraction;
+                const double readStep = fifoClock[channel].update(
+                    fifoCount[channel], targetFifoFrames[channel]);
+                const int32_t driftPpm = fifoClock[channel].correctionPpm();
+                if (std::abs(driftPpm) > std::abs(worstDriftPpm))
+                    worstDriftPpm = driftPpm;
 
-                fifoReadPhase += readStep;
-                const size_t framesToConsume = static_cast<size_t>(fifoReadPhase);
-                if (framesToConsume != 0) {
-                    const size_t consumed = std::min(framesToConsume, fifoCount);
-                    fifoRead = (fifoRead + consumed) % kCaptureFifoFrames;
-                    fifoCount -= consumed;
-                    fifoReadPhase -= static_cast<double>(consumed);
+                for (UINT32 frame = 0; frame < frames; ++frame) {
+                    if (fifoCount[channel] == 0) {
+                        inputLeft[channel][frame] = 0.0F;
+                        inputRight[channel][frame] = 0.0F;
+                        fifoReadPhase[channel] = 0.0;
+                        ++missingFrames;
+                        continue;
+                    }
+
+                    const size_t nextIndex = (fifoRead[channel] + 1) % kCaptureFifoFrames;
+                    const float sample0Left = fifoLeft[channel][fifoRead[channel]];
+                    const float sample0Right = fifoRight[channel][fifoRead[channel]];
+                    const float sample1Left = fifoCount[channel] > 1 ? fifoLeft[channel][nextIndex] : sample0Left;
+                    const float sample1Right = fifoCount[channel] > 1 ? fifoRight[channel][nextIndex] : sample0Right;
+                    const float fraction = static_cast<float>(fifoReadPhase[channel]);
+                    inputLeft[channel][frame] = sample0Left + (sample1Left - sample0Left) * fraction;
+                    inputRight[channel][frame] = sample0Right + (sample1Right - sample0Right) * fraction;
+
+                    fifoReadPhase[channel] += readStep;
+                    const size_t toConsume = static_cast<size_t>(fifoReadPhase[channel]);
+                    if (toConsume != 0) {
+                        const size_t consumed = std::min(toConsume, fifoCount[channel]);
+                        fifoRead[channel] = (fifoRead[channel] + consumed) % kCaptureFifoFrames;
+                        fifoCount[channel] -= consumed;
+                        fifoReadPhase[channel] -= static_cast<double>(consumed);
+                    }
                 }
+
+                maxFifoFill = std::max(maxFifoFill, static_cast<uint32_t>(fifoCount[channel]));
             }
-            host->capture_fifo_frames.store(static_cast<uint32_t>(fifoCount), std::memory_order_relaxed);
+
+            host->capture_fifo_frames.store(maxFifoFill, std::memory_order_relaxed);
+            host->capture_drift_ppm.store(worstDriftPpm, std::memory_order_relaxed);
             if (missingFrames != 0)
                 host->render_underruns.fetch_add(missingFrames, std::memory_order_relaxed);
 
@@ -373,7 +517,6 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
                 std::fill_n(headphonesRight.data(), frames, 0.0F);
             }
 
-            // The requested WASAPI client format is interleaved stereo float32.
             float* output = reinterpret_cast<float*>(outputBytes);
             for (UINT32 frame = 0; frame < frames; ++frame) {
                 output[frame * 2] = headphonesLeft[frame];
@@ -389,8 +532,12 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
         }
     }
 
-    if (renderStarted) renderAudio->Stop();
-    if (captureStarted) captureAudio->Stop();
+    if (renderAudio)
+        renderAudio->Stop();
+    for (uint32_t channel = 0; channel < kMixerChannels; ++channel) {
+        if (sourceStarted[channel] && sourceAudio[channel])
+            sourceAudio[channel]->Stop();
+    }
 
     if (host->state.load(std::memory_order_acquire) != 3)
         host->state.store(2, std::memory_order_release);
