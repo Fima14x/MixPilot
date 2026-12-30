@@ -31,6 +31,7 @@ typedef struct MP_AudioHostStatus {
     uint32_t render_buffer_frames;
     uint32_t capture_fifo_frames;
     int32_t capture_drift_ppm; /* Adaptive capture-to-render clock correction. */
+    uint32_t loopback_active_mask; /* Bits 0..4: GAME, CHAT, MEDIA, AUX 1, AUX 2. */
     uint64_t captured_frames;
     uint64_t rendered_frames;
     uint64_t capture_overruns;
@@ -89,9 +90,21 @@ MP_API int32_t MP_CALL mp_audio_device_list_get(
 MP_API int32_t MP_CALL mp_audio_device_list_error(const MP_AudioDeviceList* list);
 MP_API void MP_CALL mp_audio_device_list_destroy(MP_AudioDeviceList* list);
 
-/* Physical WASAPI host: captures a physical microphone into MIC and sends the
-   HEADPHONES BUS to a physical render endpoint. Null/empty IDs select defaults.
-   The host does not create virtual app endpoints; those require the driver layer. */
+/* WASAPI host: captures physical MIC and optional loopback streams from the
+   five MixPilot playback endpoints (GAME, CHAT, MEDIA, AUX 1, AUX 2). The
+   selected physical render endpoint receives HEADPHONES BUS. Null/empty IDs
+   select Windows defaults where applicable. Virtual endpoints still require
+   the separate kernel audio driver. */
+MP_API MP_AudioHost* MP_CALL mp_audio_host_start_full(
+    MP_Engine* engine,
+    const wchar_t* capture_device_id,
+    const wchar_t* render_device_id,
+    const wchar_t* game_device_id,
+    const wchar_t* chat_device_id,
+    const wchar_t* media_device_id,
+    const wchar_t* aux1_device_id,
+    const wchar_t* aux2_device_id);
+/* Compatibility entry point: starts physical MIC -> HEADPHONES only. */
 MP_API MP_AudioHost* MP_CALL mp_audio_host_start(
     MP_Engine* engine, const wchar_t* capture_device_id, const wchar_t* render_device_id);
 MP_API void MP_CALL mp_audio_host_stop(MP_AudioHost* host);

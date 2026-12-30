@@ -198,14 +198,10 @@ void runAudioHost(
     if (SUCCEEDED(hr))
         hr = sourceAudio[micChannel]->GetService(IID_PPV_ARGS(&sourceClients[micChannel]));
 
-    if (SUCCEEDED(hr))
-        hr = createAudioClient(renderDevice.Get(), renderEvent.get(), renderAudio, host->render_buffer_frames.emplace(0));
-    // GetBufferSize is obtained directly below; do not use the status atomic as an
-    // out-parameter, because the host status is shared with the UI.
     uint32_t renderBufferFrames = 0;
-    if (SUCCEEDED(hr)) {
-        hr = renderAudio->GetBufferSize(&renderBufferFrames);
-    }
+    if (SUCCEEDED(hr))
+        hr = createAudioClient(renderDevice.Get(), renderEvent.get(),
+            renderAudio, renderBufferFrames);
     if (SUCCEEDED(hr))
         hr = renderAudio->GetService(IID_PPV_ARGS(&renderClient));
 
@@ -547,10 +543,15 @@ void runAudioHost(
 
 extern "C" {
 
-MP_AudioHost* MP_CALL mp_audio_host_start(
+MP_AudioHost* MP_CALL mp_audio_host_start_full(
     MP_Engine* engine,
     const wchar_t* capture_device_id,
-    const wchar_t* render_device_id) {
+    const wchar_t* render_device_id,
+    const wchar_t* game_device_id,
+    const wchar_t* chat_device_id,
+    const wchar_t* media_device_id,
+    const wchar_t* aux1_device_id,
+    const wchar_t* aux2_device_id) {
     if (!engine) return nullptr;
 
 #if defined(_WIN32)
@@ -566,9 +567,16 @@ MP_AudioHost* MP_CALL mp_audio_host_start(
     try {
         const std::wstring captureId = capture_device_id ? capture_device_id : L"";
         const std::wstring renderId = render_device_id ? render_device_id : L"";
-        host->worker = std::thread([host, captureId, renderId]() mutable {
+        const std::array<const wchar_t*, 5> requestedIds{
+            game_device_id, chat_device_id, media_device_id, aux1_device_id, aux2_device_id
+        };
+        std::array<std::wstring, 5> loopbackIds{};
+        for (size_t i = 0; i < loopbackIds.size(); ++i)
+            loopbackIds[i] = requestedIds[i] ? requestedIds[i] : L"";
+
+        host->worker = std::thread([host, captureId, renderId, loopbackIds]() mutable {
             try {
-                runAudioHost(host, std::move(captureId), std::move(renderId));
+                runAudioHost(host, std::move(captureId), std::move(renderId), std::move(loopbackIds));
             } catch (const std::bad_alloc&) {
                 setHostError(host, E_OUTOFMEMORY);
             } catch (...) {
@@ -584,8 +592,21 @@ MP_AudioHost* MP_CALL mp_audio_host_start(
 #else
     (void)capture_device_id;
     (void)render_device_id;
+    (void)game_device_id;
+    (void)chat_device_id;
+    (void)media_device_id;
+    (void)aux1_device_id;
+    (void)aux2_device_id;
     return nullptr;
 #endif
+}
+
+MP_AudioHost* MP_CALL mp_audio_host_start(
+    MP_Engine* engine,
+    const wchar_t* capture_device_id,
+    const wchar_t* render_device_id) {
+    return mp_audio_host_start_full(engine, capture_device_id, render_device_id,
+        nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
 void MP_CALL mp_audio_host_stop(MP_AudioHost* host) {
@@ -614,6 +635,7 @@ void MP_CALL mp_audio_host_get_status(const MP_AudioHost* host, MP_AudioHostStat
     status->render_buffer_frames = host->render_buffer_frames.load(std::memory_order_relaxed);
     status->capture_fifo_frames = host->capture_fifo_frames.load(std::memory_order_relaxed);
     status->capture_drift_ppm = host->capture_drift_ppm.load(std::memory_order_relaxed);
+    status->loopback_active_mask = host->loopback_active_mask.load(std::memory_order_relaxed);
     status->captured_frames = host->captured_frames.load(std::memory_order_relaxed);
     status->rendered_frames = host->rendered_frames.load(std::memory_order_relaxed);
     status->capture_overruns = host->capture_overruns.load(std::memory_order_relaxed);
