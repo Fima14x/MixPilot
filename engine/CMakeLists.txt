@@ -26,6 +26,7 @@ endif()
 add_library(mixpilot_native SHARED
     src/MixPilotNative.cpp
     src/WasapiDevices.cpp
+    src/WasapiAudioHost.cpp
 )
 target_include_directories(mixpilot_native PUBLIC include)
 target_link_libraries(mixpilot_native PRIVATE mixpilot_engine)
