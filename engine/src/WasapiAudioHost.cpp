@@ -16,6 +16,7 @@ constexpr uint32_t kHostSampleRate = 48000;
 #if defined(_WIN32)
 #define NOMINMAX
 #include <windows.h>
+#include <avrt.h>
 #include <audioclient.h>
 #include <mmdeviceapi.h>
 #include <wrl/client.h>
@@ -54,6 +55,23 @@ public:
     explicit operator bool() const noexcept { return value_ != nullptr; }
 private:
     HANDLE value_;
+};
+
+class MmcssRegistration final {
+public:
+    MmcssRegistration() noexcept {
+        DWORD taskIndex = 0;
+        handle_ = AvSetMmThreadCharacteristicsW(L"Pro Audio", &taskIndex);
+        if (handle_)
+            (void)AvSetMmThreadPriority(handle_, AVRT_PRIORITY_HIGH);
+    }
+    ~MmcssRegistration() {
+        if (handle_) (void)AvRevertMmThreadCharacteristics(handle_);
+    }
+    MmcssRegistration(const MmcssRegistration&) = delete;
+    MmcssRegistration& operator=(const MmcssRegistration&) = delete;
+private:
+    HANDLE handle_{nullptr};
 };
 
 class ComApartment final {
@@ -121,6 +139,10 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
         return;
     }
 
+    // Register the worker with Windows Multimedia Class Scheduler Service.
+    // Failure is non-fatal: the audio path can still run at normal thread priority.
+    MmcssRegistration mmcss;
+
     UniqueHandle captureEvent(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     UniqueHandle renderEvent(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     if (!captureEvent || !renderEvent) {
@@ -168,7 +190,8 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
         return;
     }
 
-    if (renderBufferFrames == 0 || renderBufferFrames > 65536) {
+    if (captureBufferFrames == 0 || captureBufferFrames > 65536 ||
+        renderBufferFrames == 0 || renderBufferFrames > 65536) {
         setHostError(host, E_INVALIDARG);
         captureAudio->Stop();
         renderAudio->Stop();
@@ -176,7 +199,6 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
     }
     host->capture_buffer_frames.store(captureBufferFrames, std::memory_order_relaxed);
     host->render_buffer_frames.store(renderBufferFrames, std::memory_order_relaxed);
-    host->state.store(1, std::memory_order_release);
 
     // All callback buffers and the capture FIFO are allocated before entering the
     // event loop. The event loop is the sole FIFO producer and consumer.
@@ -202,6 +224,7 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
     std::vector<float> headphonesLeft(renderBufferFrames);
     std::vector<float> headphonesRight(renderBufferFrames);
 
+    host->state.store(1, std::memory_order_release);
     HANDLE waitHandles[3]{ host->stop_event, captureEvent.get(), renderEvent.get() };
     bool running = true;
     while (running && !host->stop_requested.load(std::memory_order_acquire)) {
@@ -364,8 +387,10 @@ MP_AudioHost* MP_CALL mp_audio_host_start(
         host->worker = std::thread([host, captureId, renderId]() mutable {
             try {
                 runAudioHost(host, std::move(captureId), std::move(renderId));
-            } catch (...) {
+            } catch (const std::bad_alloc&) {
                 setHostError(host, E_OUTOFMEMORY);
+            } catch (...) {
+                setHostError(host, E_FAIL);
             }
         });
     } catch (...) {
