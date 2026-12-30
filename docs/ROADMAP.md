@@ -26,10 +26,13 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 
 ## Milestone 2 — Physical WASAPI audio host
 
-- [ ] WASAPI event-driven microphone capture.
-- [ ] WASAPI event-driven physical headphones/speakers render.
-- [ ] Actual live audio buffers connected to C++ DSP engine.
-- [ ] Physical device selection and persistence.
+- [x] Initial event-driven shared-mode WASAPI physical microphone capture.
+- [x] Initial event-driven shared-mode WASAPI physical output render.
+- [x] First physical MIC → C++ DSP → HEADPHONES BUS live path.
+- [x] Physical endpoint selection by stable Windows ID and persistence in settings.
+- [ ] Adaptive capture/render clock-drift handling and sample-rate stress testing.
+- [ ] Automatic device-loss detection, re-enumeration and restart/recovery.
+- [ ] MIX BUS delivery to the virtual capture driver.
 - [ ] Sample rate / channel format negotiation and conversion.
 - [ ] Buffer-size management, latency/dropout meters and error diagnostics.
 - [ ] Device loss, reconnect and service lifecycle recovery.
