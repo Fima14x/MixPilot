@@ -8,6 +8,8 @@ public sealed class MixerState
     public List<ChannelState> Channels { get; set; } = DefaultChannels();
     public MasterState Masters { get; set; } = new();
     public string Profile { get; set; } = "Default";
+    public string CaptureDeviceId { get; set; } = "";
+    public string RenderDeviceId { get; set; } = "";
 
     public static List<ChannelState> DefaultChannels() =>
     [
