@@ -1,17 +1,18 @@
 name: Windows build
 
 on:
+  # Build the default branch after a merge. Feature branches are built once
+  # through pull_request, avoiding duplicate push + PR jobs for every commit.
   push:
     branches:
       - main
-      - "feature/**"
   pull_request:
     branches:
       - main
   workflow_dispatch:
 
 concurrency:
-  group: mixpilot-windows-${{ github.ref }}
+  group: mixpilot-windows-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -21,6 +22,7 @@ jobs:
   build:
     name: Build and test Windows x64
     runs-on: windows-latest
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository
