@@ -12,6 +12,8 @@ public readonly record struct AudioHostSnapshot(
     uint CaptureFifoFrames,
     int DriftCorrectionPpm,
     uint LoopbackActiveMask,
+    uint MixBusFifoFrames,
+    ulong MixBusDroppedFrames,
     ulong CapturedFrames,
     ulong RenderedFrames,
     ulong CaptureOverruns,
@@ -118,15 +120,27 @@ public sealed class NativeAudioEngine : IDisposable
         _audioHost = IntPtr.Zero;
     }
 
+    public uint ReadMixBus(float[] left, float[] right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        if (left.Length != right.Length)
+            throw new ArgumentException("Left and right MIX buffers must have identical lengths.");
+        if (_audioHost == IntPtr.Zero || left.Length == 0)
+            return 0;
+        return Native.mp_audio_host_read_mix(_audioHost, left, right, checked((uint)left.Length));
+    }
+
     public AudioHostSnapshot GetAudioHostStatus()
     {
         if (_audioHost == IntPtr.Zero)
-            return new AudioHostSnapshot(2, 0, 48000, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            return new AudioHostSnapshot(2, 0, 48000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
         Native.mp_audio_host_get_status(_audioHost, out var s);
         return new AudioHostSnapshot(s.State, s.LastError, s.SampleRate,
             s.CaptureBufferFrames, s.RenderBufferFrames, s.CaptureFifoFrames,
-            s.DriftCorrectionPpm, s.LoopbackActiveMask, s.CapturedFrames, s.RenderedFrames,
+            s.DriftCorrectionPpm, s.LoopbackActiveMask, s.MixBusFifoFrames,
+            s.MixBusDroppedFrames, s.CapturedFrames, s.RenderedFrames,
             s.CaptureOverruns, s.RenderUnderruns);
     }
 
@@ -169,7 +183,8 @@ public sealed class NativeAudioEngine : IDisposable
             public int State, LastError;
             public uint SampleRate, CaptureBufferFrames, RenderBufferFrames, CaptureFifoFrames;
             public int DriftCorrectionPpm;
-            public uint LoopbackActiveMask;
+            public uint LoopbackActiveMask, MixBusFifoFrames;
+            public ulong MixBusDroppedFrames;
             public ulong CapturedFrames, RenderedFrames, CaptureOverruns, RenderUnderruns;
         }
 
@@ -196,6 +211,9 @@ public sealed class NativeAudioEngine : IDisposable
             [MarshalAs(UnmanagedType.LPWStr)] string? aux2DeviceId);
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
         internal static extern void mp_audio_host_stop(IntPtr audioHost);
+        [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint mp_audio_host_read_mix(
+            IntPtr audioHost, [Out] float[] left, [Out] float[] right, uint maxFrames);
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
         internal static extern void mp_audio_host_get_status(
             IntPtr audioHost, out AudioHostStatusNative status);

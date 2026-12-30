@@ -33,6 +33,9 @@ int main() {
     require(mp_audio_host_start_full(nullptr, nullptr, nullptr, nullptr, nullptr,
                 nullptr, nullptr, nullptr) == nullptr,
             "multi-source WASAPI host rejects a null engine");
+    std::array<float, 8> emptyMixLeft{}, emptyMixRight{};
+    require(mp_audio_host_read_mix(nullptr, emptyMixLeft.data(), emptyMixRight.data(), 8) == 0,
+            "MIX bus read is safe when no audio host exists");
 #if defined(_WIN32)
     MP_AudioDeviceList* renderDevices = mp_audio_device_list_create(0);
     require(renderDevices != nullptr, "Windows render endpoint catalog is created");

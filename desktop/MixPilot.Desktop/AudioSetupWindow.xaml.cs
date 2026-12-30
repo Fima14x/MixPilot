@@ -144,7 +144,7 @@ public partial class AudioSetupWindow : Window
         {
             StatusText.Text = $"Running · {status.SampleRate} Hz · capture buffer {status.CaptureBufferFrames} frames · render buffer {status.RenderBufferFrames} frames.";
             var activeLoopbacks = System.Numerics.BitOperations.PopCount(status.LoopbackActiveMask);
-            DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · max FIFO {status.CaptureFifoFrames:N0} frames · worst clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · FIFO drops {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0} frames.";
+            DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · input FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · MIX queue {status.MixBusFifoFrames:N0} frames · MIX drops {status.MixBusDroppedFrames:N0} · input FIFO drops {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0}.";
         }
         else if (status.State == 3)
         {

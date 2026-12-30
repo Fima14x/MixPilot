@@ -32,6 +32,8 @@ typedef struct MP_AudioHostStatus {
     uint32_t capture_fifo_frames;
     int32_t capture_drift_ppm; /* Adaptive capture-to-render clock correction. */
     uint32_t loopback_active_mask; /* Bits 0..4: GAME, CHAT, MEDIA, AUX 1, AUX 2. */
+    uint32_t mix_bus_fifo_frames;
+    uint64_t mix_bus_dropped_frames;
     uint64_t captured_frames;
     uint64_t rendered_frames;
     uint64_t capture_overruns;
@@ -108,6 +110,11 @@ MP_API MP_AudioHost* MP_CALL mp_audio_host_start_full(
 MP_API MP_AudioHost* MP_CALL mp_audio_host_start(
     MP_Engine* engine, const wchar_t* capture_device_id, const wchar_t* render_device_id);
 MP_API void MP_CALL mp_audio_host_stop(MP_AudioHost* host);
+/* Attach the single MIX BUS consumer and read up to max_frames of planar float
+   audio. Returns the number of frames copied; intended for a background
+   transport thread, never the WASAPI render callback. */
+MP_API uint32_t MP_CALL mp_audio_host_read_mix(
+    MP_AudioHost* host, float* left, float* right, uint32_t max_frames);
 MP_API void MP_CALL mp_audio_host_get_status(const MP_AudioHost* host, MP_AudioHostStatus* status);
 
 MP_API MP_Engine* MP_CALL mp_engine_create(uint32_t channel_count, uint32_t sample_rate);

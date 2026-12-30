@@ -14,6 +14,7 @@
 #include <vector>
 
 constexpr uint32_t kHostSampleRate = 48000;
+constexpr size_t kMixBusFifoFrames = 48000;
 
 #if defined(_WIN32)
 #define NOMINMAX
@@ -38,6 +39,11 @@ struct MP_AudioHost {
     std::atomic<uint32_t> capture_fifo_frames{0};
     std::atomic<int32_t> capture_drift_ppm{0};
     std::atomic<uint32_t> loopback_active_mask{0};
+    std::array<float, kMixBusFifoFrames * 2> mix_bus_fifo{};
+    std::atomic<uint64_t> mix_bus_write{0};
+    std::atomic<uint64_t> mix_bus_read{0};
+    std::atomic<uint64_t> mix_bus_dropped{0};
+    std::atomic<bool> mix_bus_reader_attached{false};
     std::atomic<bool> stop_requested{false};
 #if defined(_WIN32)
     HANDLE stop_event{nullptr};
@@ -556,6 +562,27 @@ void runAudioHost(
                 break;
             }
             host->rendered_frames.fetch_add(frames, std::memory_order_relaxed);
+
+            // Never make the audio callback wait for the user-mode driver
+            // transport. When a consumer is attached, append complete stereo
+            // frames to a bounded SPSC ring and drop newest frames on overflow.
+            if (host->mix_bus_reader_attached.load(std::memory_order_acquire)) {
+                const uint64_t writeFrame = host->mix_bus_write.load(std::memory_order_relaxed);
+                const uint64_t readFrame = host->mix_bus_read.load(std::memory_order_acquire);
+                const uint64_t queuedFrames = writeFrame - readFrame;
+                const size_t writableFrames = queuedFrames >= kMixBusFifoFrames
+                    ? 0
+                    : kMixBusFifoFrames - static_cast<size_t>(queuedFrames);
+                const size_t framesToQueue = std::min<size_t>(frames, writableFrames);
+                for (size_t frame = 0; frame < framesToQueue; ++frame) {
+                    const size_t index = static_cast<size_t>((writeFrame + frame) % kMixBusFifoFrames) * 2;
+                    host->mix_bus_fifo[index] = mixLeft[frame];
+                    host->mix_bus_fifo[index + 1] = mixRight[frame];
+                }
+                host->mix_bus_write.store(writeFrame + framesToQueue, std::memory_order_release);
+                if (framesToQueue < frames)
+                    host->mix_bus_dropped.fetch_add(frames - framesToQueue, std::memory_order_relaxed);
+            }
         }
     }
 
@@ -651,6 +678,30 @@ void MP_CALL mp_audio_host_stop(MP_AudioHost* host) {
     delete host;
 }
 
+uint32_t MP_CALL mp_audio_host_read_mix(
+    MP_AudioHost* host, float* left, float* right, uint32_t max_frames) {
+    if (!host || !left || !right || max_frames == 0)
+        return 0;
+
+    // First read attaches the single consumer. The producer does not buffer MIX
+    // audio before that point, avoiding pointless filling/drops during setup.
+    host->mix_bus_reader_attached.store(true, std::memory_order_release);
+
+    const uint64_t readFrame = host->mix_bus_read.load(std::memory_order_relaxed);
+    const uint64_t writeFrame = host->mix_bus_write.load(std::memory_order_acquire);
+    const uint64_t available = writeFrame - readFrame;
+    const uint32_t frames = static_cast<uint32_t>(
+        std::min<uint64_t>(available, max_frames));
+
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+        const size_t index = static_cast<size_t>((readFrame + frame) % kMixBusFifoFrames) * 2;
+        left[frame] = host->mix_bus_fifo[index];
+        right[frame] = host->mix_bus_fifo[index + 1];
+    }
+    host->mix_bus_read.store(readFrame + frames, std::memory_order_release);
+    return frames;
+}
+
 void MP_CALL mp_audio_host_get_status(const MP_AudioHost* host, MP_AudioHostStatus* status) {
     if (!status) return;
     *status = MP_AudioHostStatus{};
@@ -667,6 +718,11 @@ void MP_CALL mp_audio_host_get_status(const MP_AudioHost* host, MP_AudioHostStat
     status->capture_fifo_frames = host->capture_fifo_frames.load(std::memory_order_relaxed);
     status->capture_drift_ppm = host->capture_drift_ppm.load(std::memory_order_relaxed);
     status->loopback_active_mask = host->loopback_active_mask.load(std::memory_order_relaxed);
+    const uint64_t mixWrite = host->mix_bus_write.load(std::memory_order_acquire);
+    const uint64_t mixRead = host->mix_bus_read.load(std::memory_order_relaxed);
+    status->mix_bus_fifo_frames = static_cast<uint32_t>(
+        std::min<uint64_t>(mixWrite - mixRead, kMixBusFifoFrames));
+    status->mix_bus_dropped_frames = host->mix_bus_dropped.load(std::memory_order_relaxed);
     status->captured_frames = host->captured_frames.load(std::memory_order_relaxed);
     status->rendered_frames = host->rendered_frames.load(std::memory_order_relaxed);
     status->capture_overruns = host->capture_overruns.load(std::memory_order_relaxed);
