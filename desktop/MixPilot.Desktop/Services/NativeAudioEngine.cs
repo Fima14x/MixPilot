@@ -3,11 +3,38 @@ using MixPilot.Desktop.Models;
 
 namespace MixPilot.Desktop.Services;
 
+public readonly record struct AudioHostSnapshot(
+    int State,
+    int LastError,
+    uint SampleRate,
+    uint CaptureBufferFrames,
+    uint RenderBufferFrames,
+    ulong CapturedFrames,
+    ulong RenderedFrames,
+    ulong CaptureOverruns,
+    ulong RenderUnderruns)
+{
+    public bool IsRunning => State == 1;
+    public string StateText => State switch
+    {
+        0 => "Starting",
+        1 => "Running",
+        2 => "Stopped",
+        3 => $"Error (0x{unchecked((uint)LastError):X8})",
+        _ => "Unavailable"
+    };
+}
+
 public sealed class NativeAudioEngine : IDisposable
 {
     private IntPtr _handle;
+    private IntPtr _audioHost;
+
     public bool IsLoaded => _handle != IntPtr.Zero;
-    public string Status => IsLoaded ? "DSP core loaded · WASAPI adapter not connected" : "DSP library not built yet";
+    public bool IsAudioHostActive => GetAudioHostStatus().IsRunning;
+    public string Status => !IsLoaded ? "DSP library not built" :
+        _audioHost == IntPtr.Zero ? "DSP ready · physical WASAPI host stopped · virtual driver not installed" :
+        GetAudioHostStatus().StateText + " · physical MIC → HEADPHONES · virtual driver not installed";
 
     public NativeAudioEngine(MixerState state)
     {
@@ -60,8 +87,38 @@ public sealed class NativeAudioEngine : IDisposable
         Native.mp_engine_set_masters(_handle, ref master);
     }
 
+    public void StartPhysicalAudio(string? captureDeviceId, string? renderDeviceId)
+    {
+        if (_handle == IntPtr.Zero)
+            throw new InvalidOperationException("The native DSP engine is not loaded.");
+
+        StopPhysicalAudio();
+        _audioHost = Native.mp_audio_host_start(_handle, captureDeviceId, renderDeviceId);
+        if (_audioHost == IntPtr.Zero)
+            throw new InvalidOperationException("The WASAPI host could not be created.");
+    }
+
+    public void StopPhysicalAudio()
+    {
+        if (_audioHost == IntPtr.Zero) return;
+        Native.mp_audio_host_stop(_audioHost);
+        _audioHost = IntPtr.Zero;
+    }
+
+    public AudioHostSnapshot GetAudioHostStatus()
+    {
+        if (_audioHost == IntPtr.Zero)
+            return new AudioHostSnapshot(2, 0, 48000, 0, 0, 0, 0, 0, 0);
+
+        Native.mp_audio_host_get_status(_audioHost, out var s);
+        return new AudioHostSnapshot(s.State, s.LastError, s.SampleRate,
+            s.CaptureBufferFrames, s.RenderBufferFrames, s.CapturedFrames,
+            s.RenderedFrames, s.CaptureOverruns, s.RenderUnderruns);
+    }
+
     public void Dispose()
     {
+        StopPhysicalAudio();
         if (_handle != IntPtr.Zero)
         {
             Native.mp_engine_destroy(_handle);
@@ -92,6 +149,14 @@ public sealed class NativeAudioEngine : IDisposable
             public int MixMuted, HeadphonesMuted;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct AudioHostStatusNative
+        {
+            public int State, LastError;
+            public uint SampleRate, CaptureBufferFrames, RenderBufferFrames;
+            public ulong CapturedFrames, RenderedFrames, CaptureOverruns, RenderUnderruns;
+        }
+
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
         internal static extern IntPtr mp_engine_create(uint channelCount, uint sampleRate);
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -102,5 +167,16 @@ public sealed class NativeAudioEngine : IDisposable
         internal static extern int mp_engine_set_channel(IntPtr engine, uint channel, ref ChannelParams parameters);
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
         internal static extern void mp_engine_set_masters(IntPtr engine, ref MasterParams parameters);
+
+        [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        internal static extern IntPtr mp_audio_host_start(
+            IntPtr engine,
+            [MarshalAs(UnmanagedType.LPWStr)] string? captureDeviceId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? renderDeviceId);
+        [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void mp_audio_host_stop(IntPtr audioHost);
+        [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void mp_audio_host_get_status(
+            IntPtr audioHost, out AudioHostStatusNative status);
     }
 }
