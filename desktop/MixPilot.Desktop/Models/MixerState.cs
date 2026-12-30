@@ -28,6 +28,8 @@ public sealed class ChannelState : INotifyPropertyChanged
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Detail { get; set; } = "";
+    // Stable Windows endpoint ID for GAME/CHAT/MEDIA/AUX loopback sources.
+    public string AudioDeviceId { get; set; } = "";
 
     private double _mix = 1;
     public double Mix { get => _mix; set => Set(ref _mix, Math.Clamp(value, 0, 1)); }

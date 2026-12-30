@@ -51,6 +51,7 @@ public sealed class MixerStateStore : IDisposable
                             // Use the stable built-in channel order and names, but retain its settings.
                             channel.Mix = saved.Mix;
                             channel.Headphones = saved.Headphones;
+                            channel.AudioDeviceId = saved.AudioDeviceId ?? "";
                             channel.InputGainDb = saved.InputGainDb;
                             channel.Pan = saved.Pan;
                             channel.Enabled = saved.Enabled;
@@ -138,6 +139,15 @@ public sealed class MixerStateStore : IDisposable
     {
         State.CaptureDeviceId = captureDeviceId ?? "";
         State.RenderDeviceId = renderDeviceId ?? "";
+        OnChanged();
+    }
+
+    public void UpdateChannelAudioDevice(string id, string deviceId)
+    {
+        var channel = State.Channels.FirstOrDefault(x =>
+            string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (channel is null) return;
+        channel.AudioDeviceId = deviceId ?? "";
         OnChanged();
     }
 

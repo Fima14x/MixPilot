@@ -45,6 +45,18 @@ public partial class AudioSetupWindow : Window
             CaptureDeviceBox.SelectedItem = Pick(captureDevices, _state.CaptureDeviceId);
             RenderDeviceBox.SelectedItem = Pick(renderDevices, _state.RenderDeviceId);
 
+            // Match endpoints created by the MixPilot virtual driver by their
+            // stable friendly names, retaining saved IDs when the driver is absent.
+            foreach (var channel in _state.Channels.Take(5))
+            {
+                var expectedName = $"MixPilot {channel.Name}";
+                var endpoint = renderDevices.FirstOrDefault(x =>
+                    string.Equals(x.Name, expectedName, StringComparison.OrdinalIgnoreCase));
+                if (endpoint is not null &&
+                    !string.Equals(channel.AudioDeviceId, endpoint.Id, StringComparison.OrdinalIgnoreCase))
+                    _store.UpdateChannelAudioDevice(channel.Id, endpoint.Id);
+            }
+
             if (captureDevices.Count == 0 || renderDevices.Count == 0)
                 StatusText.Text = "Windows did not report an active microphone or playback endpoint. Connect/enable the device and refresh.";
             else
@@ -74,7 +86,12 @@ public partial class AudioSetupWindow : Window
         try
         {
             _store.UpdateAudioDevices(capture.Id, render.Id);
-            _engine.StartPhysicalAudio(capture.Id, render.Id);
+            var loopbackIds = _state.Channels.Take(5)
+                .Select(channel => string.IsNullOrWhiteSpace(channel.AudioDeviceId)
+                    ? null
+                    : channel.AudioDeviceId)
+                .ToArray();
+            _engine.StartPhysicalAudio(capture.Id, render.Id, loopbackIds);
             StatusText.Text = "WASAPI host is starting…";
             RefreshStatus();
         }
@@ -123,7 +140,8 @@ public partial class AudioSetupWindow : Window
         else if (status.State == 1)
         {
             StatusText.Text = $"Running · {status.SampleRate} Hz · capture buffer {status.CaptureBufferFrames} frames · render buffer {status.RenderBufferFrames} frames.";
-            DiagnosticsText.Text = $"Captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · FIFO drops {status.CaptureOverruns:N0} · MIC underruns {status.RenderUnderruns:N0}.";
+            var activeLoopbacks = System.Numerics.BitOperations.PopCount(status.LoopbackActiveMask);
+            DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · max FIFO {status.CaptureFifoFrames:N0} frames · worst clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · FIFO drops {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0} frames.";
         }
         else if (status.State == 3)
         {

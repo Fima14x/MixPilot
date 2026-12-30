@@ -11,6 +11,7 @@ public readonly record struct AudioHostSnapshot(
     uint RenderBufferFrames,
     uint CaptureFifoFrames,
     int DriftCorrectionPpm,
+    uint LoopbackActiveMask,
     ulong CapturedFrames,
     ulong RenderedFrames,
     ulong CaptureOverruns,
@@ -89,13 +90,23 @@ public sealed class NativeAudioEngine : IDisposable
         Native.mp_engine_set_masters(_handle, ref master);
     }
 
-    public void StartPhysicalAudio(string? captureDeviceId, string? renderDeviceId)
+    public void StartPhysicalAudio(
+        string? captureDeviceId,
+        string? renderDeviceId,
+        IReadOnlyList<string?>? loopbackDeviceIds = null)
     {
         if (_handle == IntPtr.Zero)
             throw new InvalidOperationException("The native DSP engine is not loaded.");
 
+        string? DeviceAt(int index) =>
+            loopbackDeviceIds is not null && index < loopbackDeviceIds.Count
+                ? loopbackDeviceIds[index]
+                : null;
+
         StopPhysicalAudio();
-        _audioHost = Native.mp_audio_host_start(_handle, captureDeviceId, renderDeviceId);
+        _audioHost = Native.mp_audio_host_start_full(
+            _handle, captureDeviceId, renderDeviceId,
+            DeviceAt(0), DeviceAt(1), DeviceAt(2), DeviceAt(3), DeviceAt(4));
         if (_audioHost == IntPtr.Zero)
             throw new InvalidOperationException("The WASAPI host could not be created.");
     }
@@ -115,7 +126,7 @@ public sealed class NativeAudioEngine : IDisposable
         Native.mp_audio_host_get_status(_audioHost, out var s);
         return new AudioHostSnapshot(s.State, s.LastError, s.SampleRate,
             s.CaptureBufferFrames, s.RenderBufferFrames, s.CaptureFifoFrames,
-            s.DriftCorrectionPpm, s.CapturedFrames, s.RenderedFrames,
+            s.DriftCorrectionPpm, s.LoopbackActiveMask, s.CapturedFrames, s.RenderedFrames,
             s.CaptureOverruns, s.RenderUnderruns);
     }
 
@@ -158,6 +169,7 @@ public sealed class NativeAudioEngine : IDisposable
             public int State, LastError;
             public uint SampleRate, CaptureBufferFrames, RenderBufferFrames, CaptureFifoFrames;
             public int DriftCorrectionPpm;
+            public uint LoopbackActiveMask;
             public ulong CapturedFrames, RenderedFrames, CaptureOverruns, RenderUnderruns;
         }
 
@@ -173,10 +185,15 @@ public sealed class NativeAudioEngine : IDisposable
         internal static extern void mp_engine_set_masters(IntPtr engine, ref MasterParams parameters);
 
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-        internal static extern IntPtr mp_audio_host_start(
+        internal static extern IntPtr mp_audio_host_start_full(
             IntPtr engine,
             [MarshalAs(UnmanagedType.LPWStr)] string? captureDeviceId,
-            [MarshalAs(UnmanagedType.LPWStr)] string? renderDeviceId);
+            [MarshalAs(UnmanagedType.LPWStr)] string? renderDeviceId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? gameDeviceId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? chatDeviceId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? mediaDeviceId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? aux1DeviceId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? aux2DeviceId);
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
         internal static extern void mp_audio_host_stop(IntPtr audioHost);
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
