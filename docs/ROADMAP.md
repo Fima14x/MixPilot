@@ -82,3 +82,6 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 The product is not complete until Windows exposes five functional MixPilot playback devices and a functional MixPilot MIX recording device, real audio passes through the correct channels, the two buses work independently, physical MIC and headphones are usable, built-in DSP works on live audio, Android controls the PC without being part of the audio path, and install/recovery/build procedures have been validated.
 
 A compiling EXE/APK, UI controls, device names, or DSP unit tests alone do not satisfy release acceptance.
+
+- [x] Bounded SPSC MIX BUS FIFO and native read API for a future background driver transport.
+- [x] Portable tests for MIX FIFO channel ordering, wrap-around, overflow and drop accounting.
