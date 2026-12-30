@@ -100,10 +100,21 @@ public partial class AudioSetupWindow : Window
 
     private void RefreshStatus()
     {
+        if (!_engine.IsLoaded)
+        {
+            StartButton.IsEnabled = false;
+            StopButton.IsEnabled = false;
+            StatusText.Text = "Native DSP library is unavailable. Build/package MixPilotNative.dll before starting audio.";
+            DiagnosticsText.Text = "No physical audio host is available.";
+            return;
+        }
+
         var status = _engine.GetAudioHostStatus();
-        var hasHost = status.State is 0 or 1 or 3;
-        StartButton.IsEnabled = !hasHost;
-        StopButton.IsEnabled = hasHost;
+        // An errored worker has already stopped. Allow Start to replace its failed handle
+        // with a fresh host instead of forcing the user through a separate Stop click.
+        var hostActive = status.State is 0 or 1;
+        StartButton.IsEnabled = !hostActive;
+        StopButton.IsEnabled = hostActive;
 
         if (status.State == 0)
         {
