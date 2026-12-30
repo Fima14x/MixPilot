@@ -28,6 +28,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 ## Milestone 2 — Physical WASAPI audio host
 
 - [x] Initial event-driven shared-mode WASAPI physical microphone capture.
+- [x] Optional per-channel WASAPI loopback capture inputs wired to GAME/CHAT/MEDIA/AUX 1/AUX 2 (awaiting the virtual driver endpoints).
 - [x] Initial event-driven shared-mode WASAPI physical output render.
 - [x] First physical MIC → C++ DSP → HEADPHONES BUS live path.
 - [x] Physical endpoint selection by stable Windows ID and persistence in settings.

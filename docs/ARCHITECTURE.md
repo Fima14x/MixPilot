@@ -35,7 +35,7 @@ Each strip has independent MIX and HEADPHONES sends. The two stereo buses have s
 - Virtual Windows audio driver: creates five render endpoints and one capture endpoint; not implemented yet.
 - Driver/user-mode transport: bounded low-latency packet/ring-buffer transport; not implemented yet.
 - Native C++ engine: per-channel DSP, dual-bus summing and meters. A C ABI (`MixPilotNative`) exposes parameter/process calls.
-- WASAPI audio host: initial event-driven shared-mode physical capture/render path. The current first pass captures one selected physical microphone at 48 kHz stereo float, feeds it to MIC (the other five channels currently receive silence), runs the C++ engine, and sends HEADPHONES BUS to one selected physical render endpoint. It is not yet a full per-device/virtual-channel audio host.
+- WASAPI audio host: initial event-driven shared-mode physical capture/render path. The host captures one selected physical microphone plus up to five optional WASAPI loopback streams (one per configured MixPilot playback endpoint), feeds those six sources to their matching C++ strips, runs the engine, and sends HEADPHONES BUS to one selected physical render endpoint. Loopback IDs are supplied by WPF settings and persisted by stable endpoint ID. The separate kernel driver that creates those five endpoints is not yet implemented.
 - Windows desktop app: native WPF control surface, state persistence and local TCP control server.
 - Android remote app: native Java Android Views, locked to landscape; no browser, WebView or audio processing.
 
@@ -60,7 +60,7 @@ The native DLL now has a Core Audio endpoint enumeration API:
 - stable endpoint ID, friendly name, Windows state flags and current console-default marker;
 - immutable snapshots with explicit release functions.
 
-The WPF service layer has a P/Invoke wrapper in `WindowsAudioDevices.cs`. `AudioSetupWindow` lists active physical endpoints, persists their stable IDs, and starts/stops the native WASAPI host.
+The WPF service layer has a P/Invoke wrapper in `WindowsAudioDevices.cs`. `AudioSetupWindow` lists active endpoints, persists physical device IDs, auto-associates render endpoints named `MixPilot GAME/CHAT/MEDIA/AUX 1/AUX 2` with their strips, and starts/stops the native WASAPI host.
 
 ## Remote protocol
 
