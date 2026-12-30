@@ -1,7 +1,7 @@
 MixPilot ACX virtual render driver
 ===================================
 
-This directory contains a derivative of Microsoft's ACX 1.1 AudioCodec sample,
+This directory contains a source-level derivative of Microsoft's ACX 1.1 AudioCodec sample. It has not yet been compiled or validated with the WDK,
 pinned to microsoft/Windows-driver-samples commit
 bc620750290b6bd463a8168ade5e54255ab9cac7.
 

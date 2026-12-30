@@ -45,8 +45,9 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 ## Milestone 3 — Virtual Windows audio endpoints
 
 - [x] Research and select maintained driver architecture: ACX 1.1 on KMDF using the current Microsoft AudioCodec sample as the baseline.
-- [ ] Five actual virtual render endpoints: GAME, CHAT, MEDIA, AUX 1, AUX 2.
-- [ ] One actual virtual capture endpoint: MIX.
+- [x] Add an ACX 1.1/KMDF source scaffold for five distinct GAME/CHAT/MEDIA/AUX render circuits and matching INF interfaces.
+- [ ] Build/validate the ACX driver with WDK and verify all five endpoints enumerate in Windows.
+- [ ] One actual virtual capture endpoint: MIX (after transport exists).
 - [x] Native SPSC MIX BUS ring and read API.
 - [ ] Background driver-to-user-mode transport with packet timing, back-pressure and recovery.
 - [ ] Connect each virtual render stream to the matching C++ engine input.
@@ -90,4 +91,4 @@ A compiling EXE/APK, UI controls, device names, or DSP unit tests alone do not s
 
 ## Driver implementation decision
 
-The selected implementation base is ACX 1.1 / KMDF, pinned to Microsoft Windows-driver-samples commit `bc620750290b6bd463a8168ade5e54255ab9cac7`. The current ACX AudioCodec sample uses a synthetic render stream and exposes one render circuit; it must be adapted to five independent render circuits. Do not expose its sample capture circuit as MixPilot MIX: its default capture path generates a test tone. A real MIX capture endpoint requires the driver transport and packet delivery path first.
+The selected implementation base is ACX 1.1 / KMDF, pinned to Microsoft Windows-driver-samples commit `bc620750290b6bd463a8168ade5e54255ab9cac7`. The ACX AudioCodec sample was adapted in source to five independent render circuits; its driver project/INF still needs WDK build and runtime validation. Do not expose its sample capture circuit as MixPilot MIX: its default capture path generates a test tone. A real MIX capture endpoint requires the driver transport and packet delivery path first.
