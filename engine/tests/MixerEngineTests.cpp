@@ -16,11 +16,12 @@ void expectNear(float actual, float expected, const char* message) {
 
 int main() {
     mixpilot::MixerEngine engine;
-    constexpr std::size_t frames = 4;
-    const std::array<float, frames> left0{ 0.2F, 0.2F, 0.2F, 0.2F };
-    const std::array<float, frames> right0{ 0.1F, 0.1F, 0.1F, 0.1F };
-    const std::array<float, frames> left1{ 0.5F, 0.5F, 0.5F, 0.5F };
-    const std::array<float, frames> right1{ 0.4F, 0.4F, 0.4F, 0.4F };
+    constexpr std::size_t frames = 4096;
+    std::array<float, frames> left0{}, right0{}, left1{}, right1{};
+    left0.fill(0.2F);
+    right0.fill(0.1F);
+    left1.fill(0.5F);
+    right1.fill(0.4F);
     const float* inLeft[]{ left0.data(), left1.data() };
     const float* inRight[]{ right0.data(), right1.data() };
     std::array<float, frames> mixL{}, mixR{}, hpL{}, hpR{};
@@ -33,26 +34,30 @@ int main() {
     engine.masters().headphones.store(1.0F);
 
     engine.process(inLeft, inRight, 2, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames);
-    expectNear(mixL[0], 0.6F, "independent MIX sends are summed");
-    expectNear(mixR[0], 0.45F, "right MIX send");
-    expectNear(hpL[0], 0.2F, "independent headphone sends are summed");
-    expectNear(hpR[0], 0.1F, "right headphone send");
+    expectNear(mixL.back(), 0.6F, "independent MIX sends are summed after smoothing settles");
+    expectNear(mixR.back(), 0.45F, "right MIX send after smoothing settles");
+    expectNear(hpL.back(), 0.2F, "independent headphone sends remain separate");
+    expectNear(hpR.back(), 0.1F, "right headphone send after smoothing settles");
+    if (!(mixL.front() > mixL.back())) {
+        std::cerr << "FAIL: a send change should ramp instead of stepping instantly\\n";
+        return 1;
+    }
 
     engine.channel(0).muted.store(true);
     engine.process(inLeft, inRight, 2, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames);
-    expectNear(mixL[0], 0.5F, "mute excludes a channel from MIX");
-    expectNear(hpL[0], 0.0F, "mute excludes a channel from headphones");
+    expectNear(mixL.back(), 0.5F, "mute fades a channel out of MIX");
+    expectNear(hpL.back(), 0.0F, "mute fades a channel out of headphones");
 
     engine.channel(0).muted.store(false);
     engine.channel(1).solo.store(true);
     engine.process(inLeft, inRight, 2, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames);
-    expectNear(mixL[0], 0.5F, "solo isolates the solo channel");
-    expectNear(hpL[0], 0.0F, "solo also isolates headphone bus");
+    expectNear(mixL.back(), 0.5F, "solo fades non-solo channels out");
+    expectNear(hpL.back(), 0.0F, "solo also isolates headphone bus");
 
     engine.channel(1).solo.store(false);
     engine.masters().headphonesMuted.store(true);
     engine.process(inLeft, inRight, 2, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames);
-    expectNear(hpL[0], 0.0F, "headphone master mute");
+    expectNear(hpL.back(), 0.0F, "headphone master mute fades to silence");
 
 
     // Built-in limiter should keep a channel below its configured ceiling.
