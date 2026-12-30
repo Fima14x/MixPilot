@@ -134,6 +134,13 @@ public sealed class MixerStateStore : IDisposable
         update(channel);
     }
 
+    public void UpdateAudioDevices(string captureDeviceId, string renderDeviceId)
+    {
+        State.CaptureDeviceId = captureDeviceId ?? "";
+        State.RenderDeviceId = renderDeviceId ?? "";
+        OnChanged();
+    }
+
     public void UpdateMaster(Action<MasterState> update)
     {
         if (ShouldMarshalToUi())
