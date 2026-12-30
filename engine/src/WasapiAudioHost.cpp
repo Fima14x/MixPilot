@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+constexpr uint32_t kHostSampleRate = 48000;
+
 #if defined(_WIN32)
 #define NOMINMAX
 #include <windows.h>
@@ -28,6 +30,7 @@ struct MP_AudioHost {
     std::atomic<uint64_t> rendered_frames{0};
     std::atomic<uint64_t> capture_overruns{0};
     std::atomic<uint64_t> render_underruns{0};
+    std::atomic<uint32_t> capture_buffer_frames{0};
     std::atomic<uint32_t> render_buffer_frames{0};
     std::atomic<bool> stop_requested{false};
 #if defined(_WIN32)
@@ -38,9 +41,20 @@ struct MP_AudioHost {
 
 #if defined(_WIN32)
 namespace {
-constexpr uint32_t kHostSampleRate = 48000;
 constexpr uint32_t kMixerChannels = 6;
 constexpr uint32_t kCaptureFifoFrames = 48000;
+
+class UniqueHandle final {
+public:
+    explicit UniqueHandle(HANDLE value = nullptr) noexcept : value_(value) {}
+    ~UniqueHandle() { if (value_) CloseHandle(value_); }
+    UniqueHandle(const UniqueHandle&) = delete;
+    UniqueHandle& operator=(const UniqueHandle&) = delete;
+    HANDLE get() const noexcept { return value_; }
+    explicit operator bool() const noexcept { return value_ != nullptr; }
+private:
+    HANDLE value_;
+};
 
 class ComApartment final {
 public:
@@ -100,20 +114,17 @@ void setHostError(MP_AudioHost* host, HRESULT error) noexcept {
     host->state.store(3, std::memory_order_release);
 }
 
-void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring renderId) noexcept {
+void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring renderId) {
     ComApartment apartment;
     if (FAILED(apartment.result())) {
         setHostError(host, apartment.result());
         return;
     }
 
-    HANDLE captureEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    HANDLE renderEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    UniqueHandle captureEvent(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+    UniqueHandle renderEvent(CreateEventW(nullptr, FALSE, FALSE, nullptr));
     if (!captureEvent || !renderEvent) {
-        const HRESULT error = HRESULT_FROM_WIN32(GetLastError());
-        if (captureEvent) CloseHandle(captureEvent);
-        if (renderEvent) CloseHandle(renderEvent);
-        setHostError(host, error);
+        setHostError(host, HRESULT_FROM_WIN32(GetLastError()));
         return;
     }
 
@@ -134,9 +145,9 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
     uint32_t captureBufferFrames = 0;
     uint32_t renderBufferFrames = 0;
     if (SUCCEEDED(hr))
-        hr = createAudioClient(captureDevice.Get(), captureEvent, captureAudio, captureBufferFrames);
+        hr = createAudioClient(captureDevice.Get(), captureEvent.get(), captureAudio, captureBufferFrames);
     if (SUCCEEDED(hr))
-        hr = createAudioClient(renderDevice.Get(), renderEvent, renderAudio, renderBufferFrames);
+        hr = createAudioClient(renderDevice.Get(), renderEvent.get(), renderAudio, renderBufferFrames);
     if (SUCCEEDED(hr))
         hr = captureAudio->GetService(IID_PPV_ARGS(&captureClient));
     if (SUCCEEDED(hr))
@@ -154,8 +165,6 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
         if (renderStarted) renderAudio->Stop();
         if (captureStarted) captureAudio->Stop();
         setHostError(host, hr);
-        CloseHandle(captureEvent);
-        CloseHandle(renderEvent);
         return;
     }
 
@@ -163,8 +172,6 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
         setHostError(host, E_INVALIDARG);
         captureAudio->Stop();
         renderAudio->Stop();
-        CloseHandle(captureEvent);
-        CloseHandle(renderEvent);
         return;
     }
     host->capture_buffer_frames.store(captureBufferFrames, std::memory_order_relaxed);
@@ -195,7 +202,7 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
     std::vector<float> headphonesLeft(renderBufferFrames);
     std::vector<float> headphonesRight(renderBufferFrames);
 
-    HANDLE waitHandles[3]{ host->stop_event, captureEvent, renderEvent };
+    HANDLE waitHandles[3]{ host->stop_event, captureEvent.get(), renderEvent.get() };
     bool running = true;
     while (running && !host->stop_requested.load(std::memory_order_acquire)) {
         const DWORD wait = WaitForMultipleObjects(3, waitHandles, FALSE, 5000);
@@ -326,8 +333,6 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
 
     if (renderStarted) renderAudio->Stop();
     if (captureStarted) captureAudio->Stop();
-    CloseHandle(captureEvent);
-    CloseHandle(renderEvent);
 
     if (host->state.load(std::memory_order_acquire) != 3)
         host->state.store(2, std::memory_order_release);
@@ -357,7 +362,11 @@ MP_AudioHost* MP_CALL mp_audio_host_start(
         const std::wstring captureId = capture_device_id ? capture_device_id : L"";
         const std::wstring renderId = render_device_id ? render_device_id : L"";
         host->worker = std::thread([host, captureId, renderId]() mutable {
-            runAudioHost(host, std::move(captureId), std::move(renderId));
+            try {
+                runAudioHost(host, std::move(captureId), std::move(renderId));
+            } catch (...) {
+                setHostError(host, E_OUTOFMEMORY);
+            }
         });
     } catch (...) {
         CloseHandle(host->stop_event);
@@ -393,7 +402,7 @@ void MP_CALL mp_audio_host_get_status(const MP_AudioHost* host, MP_AudioHostStat
     }
     status->state = host->state.load(std::memory_order_acquire);
     status->last_error = host->last_error.load(std::memory_order_relaxed);
-    status->sample_rate = kSampleRate;
+    status->sample_rate = kHostSampleRate;
     status->capture_buffer_frames = host->capture_buffer_frames.load(std::memory_order_relaxed);
     status->render_buffer_frames = host->render_buffer_frames.load(std::memory_order_relaxed);
     status->captured_frames = host->captured_frames.load(std::memory_order_relaxed);
