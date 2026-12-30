@@ -214,7 +214,7 @@ These are design targets, not already implemented components. Select the most re
 - Add an audio host lifecycle independent of the remote server lifecycle.
 - Ensure UI/remote parameter writes remain safe while the audio thread reads controls.
 - Ensure all internal channel arrays and pointer inputs are bounds-checked.
-- Ensure the audio callback does not allocate or block.
+- Ensure the audio callback does not allocate or block. Preserve and test the 5 ms click-free parameter ramps; add automated tests for audible ramp shape and independent bus behavior.
 - Add explicit tests for clipping, invalid float samples, channel count mismatch, sample-rate changes, device loss, buffer underruns/overruns, DSP parameter edge cases and bus isolation.
 - Add Windows integration tests for real device enumeration, capture/render, device changes and endpoint loopback.
 - Do not assume a driver example is production-ready; validate actual endpoint behaviour on supported Windows versions.
