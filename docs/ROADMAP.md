@@ -31,7 +31,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Initial event-driven shared-mode WASAPI physical output render.
 - [x] First physical MIC → C++ DSP → HEADPHONES BUS live path.
 - [x] Physical endpoint selection by stable Windows ID and persistence in settings.
-- [ ] Adaptive capture/render clock-drift handling and sample-rate stress testing.
+- [x] Bounded FIFO-occupancy adaptive capture/render clock-drift correction with fractional interpolation and portable unit tests.
+- [ ] Real-device long-duration drift and sample-rate stress testing.
 - [ ] Automatic device-loss detection, re-enumeration and restart/recovery.
 - [ ] MIX BUS delivery to the virtual capture driver.
 - [ ] Sample rate / channel format negotiation and conversion.

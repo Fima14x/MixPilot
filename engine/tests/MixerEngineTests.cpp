@@ -1,4 +1,5 @@
 #include "MixerEngine.h"
+#include "AdaptiveFifoClock.h"
 
 #include <array>
 #include <cmath>
@@ -103,6 +104,31 @@ int main() {
     if (!(std::fabs(gateMixL.back()) < 0.0001F)) {
         std::cerr << "FAIL: gate should close below threshold (actual=" << gateMixL.back() << ")\\n";
         return 1;
+    }
+
+    // Adaptive FIFO clock correction responds in the right direction and
+    // remains bounded when occupancy is far outside its target.
+    mixpilot::AdaptiveFifoClock fifoClock;
+    const double highFifoStep = fifoClock.update(4096, 1024);
+    if (!(highFifoStep > 1.0 && highFifoStep <= 1.001)) {
+        std::cerr << "FAIL: a full FIFO must increase source consumption within the correction bound\\n";
+        return 1;
+    }
+    if (fifoClock.correctionPpm() <= 0 || fifoClock.correctionPpm() > 1000) {
+        std::cerr << "FAIL: positive FIFO error must report bounded positive ppm\\n";
+        return 1;
+    }
+    const double lowFifoStep = fifoClock.update(0, 1024);
+    if (!(lowFifoStep >= 0.999 && lowFifoStep < 1.0)) {
+        std::cerr << "FAIL: an empty FIFO must reduce source consumption within the correction bound\\n";
+        return 1;
+    }
+    for (int i = 0; i < 100000; ++i) {
+        const double step = fifoClock.update(1000000, 1);
+        if (step < 0.999 || step > 1.001) {
+            std::cerr << "FAIL: adaptive FIFO correction exceeded its hard bound\\n";
+            return 1;
+        }
     }
 
     std::cout << "MixPilot engine tests passed.\n";

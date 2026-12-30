@@ -70,12 +70,12 @@ This development transport is intended only for a trusted private LAN. It is not
 
 ## Real-time rules
 
-The audio callback must not allocate, log synchronously, access disk, perform network I/O, open UI windows, or block on a mutex. UI/remote parameter changes are applied through atomics or another proven real-time-safe snapshot mechanism. DSP state and smoothed parameter ramps belong to the audio thread. The mixer currently uses 5 ms one-pole ramps for gain/send/pan/active-state and bus-master changes.
+The audio callback must not allocate, log synchronously, access disk, perform network I/O, open UI windows, or block on a mutex. UI/remote parameter changes are applied through atomics or another proven real-time-safe snapshot mechanism. DSP state and smoothed parameter ramps belong to the audio thread. The mixer currently uses 5 ms one-pole ramps for gain/send/pan/active-state and bus-master changes. The WASAPI worker registers with MMCSS using the `Pro Audio` task profile when available. It also uses a bounded (±1000 ppm) FIFO-occupancy PI correction with fractional linear-interpolation reads to compensate for small independent capture/render clock differences; portable tests cover controller direction and bounds, while real-device drift/stress validation remains required.
 
 ## Current status
 
 Implemented: WPF/Android control foundations, TCP state synchronization, settings persistence, C++ DSP core/C ABI/tests, Windows cloud build workflow, native Windows Core Audio endpoint catalog API and WPF P/Invoke wrapper.
 
-Partially implemented: physical MIC → C++ DSP → physical HEADPHONES routing through the initial WASAPI host. Not yet implemented: virtual GAME/CHAT/MEDIA/AUX playback endpoints, virtual MIX capture endpoint, driver transport, audio inputs for the five app channels, MIX bus delivery to Windows capture clients, adaptive clock-drift correction, full device-loss recovery, complete MIC DSP/noise suppression, production installer/signing and hardware integration validation.
+Partially implemented: physical MIC → C++ DSP → physical HEADPHONES routing through the initial WASAPI host. Not yet implemented: virtual GAME/CHAT/MEDIA/AUX playback endpoints, virtual MIX capture endpoint, driver transport, audio inputs for the five app channels, MIX bus delivery to Windows capture clients, real-device validation of adaptive clock-drift correction, full device-loss recovery, complete MIC DSP/noise suppression, production installer/signing and hardware integration validation.
 
 A successful desktop EXE build alone is not a functional system mixer.

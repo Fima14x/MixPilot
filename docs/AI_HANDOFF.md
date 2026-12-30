@@ -65,7 +65,7 @@ The native `engine/src/WasapiAudioHost.cpp` is an initial event-driven shared-mo
 Known limitations of this first pass:
 - GAME/CHAT/MEDIA/AUX1/AUX2 input streams are silent because their virtual render endpoints and driver transport do not exist yet.
 - MIX BUS is computed but not delivered to a Windows capture endpoint.
-- It does not yet adaptively correct clock drift between independent capture/render devices.
+- It applies a bounded (±1000 ppm) FIFO-occupancy PI correction with fractional linear interpolation to compensate for capture/render clock drift; hardware stress validation is still outstanding.
 - It does not yet automatically recover/reopen after device invalidation.
 - Native Windows compilation, ABI layout and real-device runtime tests have not yet been confirmed because recent Actions runs were queued.
 
@@ -223,7 +223,7 @@ These are design targets, not already implemented components. Select the most re
 
 1. Re-check latest branch, PR, Windows/Android workflows and logs. Fix build/test failures before extending the project. Recent runs were repeatedly queued; verify whether the new concurrency setting clears superseded runs.
 2. Make the cloud builds reproducible: Windows WPF + native DLL + tests; Android APK; package metadata and verified artifacts.
-3. Verify the endpoint catalog/PInvoke ABI and physical WASAPI host in Windows CI; then exercise MIC-to-HEADPHONES on real devices, add drift correction and device-loss recovery.
+3. Verify the endpoint catalog/PInvoke ABI and physical WASAPI host in Windows CI; then exercise MIC-to-HEADPHONES on real devices, validate the adaptive drift correction on real devices and implement device-loss recovery.
 4. Define and implement the real-time driver-to-service transport.
 5. Implement the virtual render/capture driver and install/repair/uninstall package.
 6. Connect all five virtual playback endpoints and physical MIC to the existing DSP engine.

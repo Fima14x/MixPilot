@@ -1,4 +1,5 @@
 #include "MixPilotNative.h"
+#include "AdaptiveFifoClock.h"
 
 #include <algorithm>
 #include <array>
@@ -216,7 +217,7 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
         static_cast<size_t>(captureBufferFrames) + static_cast<size_t>(renderBufferFrames),
         960, kCaptureFifoFrames / 2);
     double fifoReadPhase = 0.0;
-    double driftIntegral = 0.0;
+    mixpilot::AdaptiveFifoClock fifoClock;
 
     std::array<std::vector<float>, kMixerChannels> inputLeft;
     std::array<std::vector<float>, kMixerChannels> inputRight;
@@ -324,18 +325,10 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
                 std::fill_n(inputRight[channel].data(), frames, 0.0F);
             }
 
-            // Positive error means capture is arriving faster than render is
-            // consuming. The PI controller adjusts the fractional read step by
-            // at most +/-1000 ppm; linear interpolation performs the correction.
-            const double fifoError = static_cast<double>(fifoCount) -
-                static_cast<double>(targetFifoFrames);
-            driftIntegral = std::clamp(driftIntegral + fifoError * 1.0e-9, -0.0005, 0.0005);
-            const double driftCorrection = std::clamp(
-                fifoError * 1.0e-6 + driftIntegral, -0.001, 0.001);
-            const double readStep = 1.0 + driftCorrection;
-            host->capture_drift_ppm.store(
-                static_cast<int32_t>(std::lround(driftCorrection * 1000000.0)),
-                std::memory_order_relaxed);
+            // Positive correction consumes source frames faster when capture
+            // is arriving faster than render. The helper is bounded to +/-1000 ppm.
+            const double readStep = fifoClock.update(fifoCount, targetFifoFrames);
+            host->capture_drift_ppm.store(fifoClock.correctionPpm(), std::memory_order_relaxed);
 
             uint64_t missingFrames = 0;
             for (UINT32 frame = 0; frame < frames; ++frame) {
