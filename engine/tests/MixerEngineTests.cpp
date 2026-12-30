@@ -1,5 +1,6 @@
 #include "MixerEngine.h"
 #include "AdaptiveFifoClock.h"
+#include "SpscStereoFrameRing.h"
 
 #include <array>
 #include <cmath>
@@ -129,6 +130,38 @@ int main() {
             std::cerr << "FAIL: adaptive FIFO correction exceeded its hard bound\\n";
             return 1;
         }
+    }
+
+    // The MIX BUS SPSC ring preserves stereo channel order, handles wrap-around,
+    // and never blocks the producer when its fixed capacity is exhausted.
+    mixpilot::SpscStereoFrameRing<4> mixRing;
+    const std::array<float, 5> ringLeft{ 1, 2, 3, 4, 5 };
+    const std::array<float, 5> ringRight{ -1, -2, -3, -4, -5 };
+    if (mixRing.write(ringLeft.data(), ringRight.data(), ringLeft.size()) != 4 ||
+        mixRing.availableFrames() != 4 || mixRing.droppedFrames() != 1) {
+        std::cerr << "FAIL: MIX ring must remain bounded and account for dropped newest frames\\n";
+        return 1;
+    }
+    std::array<float, 3> readLeft{}, readRight{};
+    if (mixRing.read(readLeft.data(), readRight.data(), 3) != 3 ||
+        readLeft[0] != 1 || readLeft[1] != 2 || readLeft[2] != 3 ||
+        readRight[0] != -1 || readRight[1] != -2 || readRight[2] != -3) {
+        std::cerr << "FAIL: MIX ring must preserve stereo channel order\\n";
+        return 1;
+    }
+    const std::array<float, 3> wrapLeft{ 6, 7, 8 };
+    const std::array<float, 3> wrapRight{ -6, -7, -8 };
+    if (mixRing.write(wrapLeft.data(), wrapRight.data(), 3) != 3) {
+        std::cerr << "FAIL: MIX ring must accept writes after its read cursor wraps\\n";
+        return 1;
+    }
+    std::array<float, 4> finalLeft{}, finalRight{};
+    if (mixRing.read(finalLeft.data(), finalRight.data(), 4) != 4 ||
+        finalLeft[0] != 4 || finalLeft[1] != 6 || finalLeft[2] != 7 || finalLeft[3] != 8 ||
+        finalRight[0] != -4 || finalRight[1] != -6 || finalRight[2] != -7 || finalRight[3] != -8 ||
+        mixRing.availableFrames() != 0 || mixRing.droppedFrames() != 1) {
+        std::cerr << "FAIL: MIX ring wrap-around ordering or accounting is incorrect\\n";
+        return 1;
     }
 
     std::cout << "MixPilot engine tests passed.\n";
