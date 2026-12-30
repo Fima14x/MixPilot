@@ -48,6 +48,7 @@ Each strip has independent MIX and HEADPHONES sends. The two stereo buses have s
 - Compressor with envelope detection and ratio/threshold.
 - Basic peak limiter (hard ceiling; not a look-ahead true-peak limiter).
 - Channel and bus peak meters.
+- 5 ms audio-thread smoothing for faders, sends, pan, channel mute/enable/solo and bus masters to avoid abrupt gain steps/clicks; this is implemented without callback allocations or mutexes.
 
 The DSP engine processes caller-supplied planar float32 buffers. It is not yet connected to a live Windows audio stream. Dedicated MIC denoising/noise suppression is not yet implemented.
 
@@ -69,7 +70,7 @@ This development transport is intended only for a trusted private LAN. It is not
 
 ## Real-time rules
 
-The audio callback must not allocate, log synchronously, access disk, perform network I/O, open UI windows, or block on a mutex. UI/remote parameter changes are applied through atomics or another proven real-time-safe snapshot mechanism. DSP state belongs to the audio thread.
+The audio callback must not allocate, log synchronously, access disk, perform network I/O, open UI windows, or block on a mutex. UI/remote parameter changes are applied through atomics or another proven real-time-safe snapshot mechanism. DSP state and smoothed parameter ramps belong to the audio thread. The mixer currently uses 5 ms one-pole ramps for gain/send/pan/active-state and bus-master changes.
 
 ## Current status
 
