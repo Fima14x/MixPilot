@@ -19,6 +19,11 @@ void near(float actual, float expected, const char* message) {
 }
 
 int main() {
+    MP_AudioHostStatus noHostStatus{};
+    mp_audio_host_get_status(nullptr, &noHostStatus);
+    require(noHostStatus.state == 3, "missing WASAPI host reports unavailable state");
+    require(mp_audio_host_start(nullptr, nullptr, nullptr) == nullptr,
+            "WASAPI host rejects a null engine");
 #if defined(_WIN32)
     MP_AudioDeviceList* renderDevices = mp_audio_device_list_create(0);
     require(renderDevices != nullptr, "Windows render endpoint catalog is created");
