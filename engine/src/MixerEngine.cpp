@@ -102,6 +102,10 @@ void MixerEngine::process(
 
     const std::size_t count = std::min(inputChannelCount, kMaxChannels);
     const float sampleRate = sampleRate_.load(std::memory_order_relaxed);
+    // A 5 ms one-pole ramp keeps normal fader/send/pan changes and mute transitions
+    // click-free without allocating or locking in the real-time processing path.
+    const float controlSmoothing = smoothingCoefficient(5.0F, sampleRate);
+    const float controlStep = 1.0F - controlSmoothing;
     bool anySolo = false;
     for (std::size_t i = 0; i < count; ++i)
         anySolo = anySolo || channels_[i].solo.load(std::memory_order_relaxed);
@@ -112,21 +116,18 @@ void MixerEngine::process(
     for (std::size_t channelIndex = 0; channelIndex < count; ++channelIndex) {
         auto& control = channels_[channelIndex];
         auto& state = dsp_[channelIndex];
-        if (!control.enabled.load(std::memory_order_relaxed) ||
-            control.muted.load(std::memory_order_relaxed) ||
-            (anySolo && !control.solo.load(std::memory_order_relaxed)) ||
-            !inLeft || !inRight || !inLeft[channelIndex] || !inRight[channelIndex]) {
-            control.inputPeak.store(0.0F, std::memory_order_relaxed);
-            control.outputPeak.store(0.0F, std::memory_order_relaxed);
-            continue;
-        }
+        const bool hasInput = inLeft && inRight && inLeft[channelIndex] && inRight[channelIndex];
+        const bool channelActive =
+            control.enabled.load(std::memory_order_relaxed) &&
+            !control.muted.load(std::memory_order_relaxed) &&
+            (!anySolo || control.solo.load(std::memory_order_relaxed)) &&
+            hasInput;
 
-        const float inputGain = dbToLinear(clampDb(control.inputGainDb.load(std::memory_order_relaxed)));
-        const float mixSend = clamp01(control.mixSend.load(std::memory_order_relaxed));
-        const float hpSend = clamp01(control.headphonesSend.load(std::memory_order_relaxed));
-        const float pan = std::clamp(control.pan.load(std::memory_order_relaxed), -1.0F, 1.0F);
-        const float leftPan = pan > 0.0F ? (1.0F - pan) : 1.0F;
-        const float rightPan = pan < 0.0F ? (1.0F + pan) : 1.0F;
+        const float targetActive = channelActive ? 1.0F : 0.0F;
+        const float targetInputGain = dbToLinear(clampDb(control.inputGainDb.load(std::memory_order_relaxed)));
+        const float targetMixSend = clamp01(control.mixSend.load(std::memory_order_relaxed));
+        const float targetHeadphonesSend = clamp01(control.headphonesSend.load(std::memory_order_relaxed));
+        const float targetPan = std::clamp(control.pan.load(std::memory_order_relaxed), -1.0F, 1.0F);
 
         const bool gateEnabled = control.gateEnabled.load(std::memory_order_relaxed);
         const float gateThreshold = dbToLinear(clampDb(control.gateThresholdDb.load(std::memory_order_relaxed), -90.0F, -5.0F));
@@ -154,13 +155,19 @@ void MixerEngine::process(
         float outputPeak = 0.0F;
 
         for (std::size_t frame = 0; frame < frameCount; ++frame) {
-            float inputLeft = inLeft[channelIndex][frame];
-            float inputRight = inRight[channelIndex][frame];
+            state.smoothedInputGain += (targetInputGain - state.smoothedInputGain) * controlStep;
+            state.smoothedMixSend += (targetMixSend - state.smoothedMixSend) * controlStep;
+            state.smoothedHeadphonesSend += (targetHeadphonesSend - state.smoothedHeadphonesSend) * controlStep;
+            state.smoothedPan += (targetPan - state.smoothedPan) * controlStep;
+            state.smoothedActive += (targetActive - state.smoothedActive) * controlStep;
+
+            float inputLeft = hasInput ? inLeft[channelIndex][frame] : 0.0F;
+            float inputRight = hasInput ? inRight[channelIndex][frame] : 0.0F;
             // Invalid float samples must never poison the state filters or bus sums.
             if (!std::isfinite(inputLeft)) inputLeft = 0.0F;
             if (!std::isfinite(inputRight)) inputRight = 0.0F;
-            float left = inputLeft * inputGain;
-            float right = inputRight * inputGain;
+            float left = inputLeft * state.smoothedInputGain;
+            float right = inputRight * state.smoothedInputGain;
             inputPeak = std::max(inputPeak, std::max(std::fabs(left), std::fabs(right)));
 
             if (gateEnabled) {
@@ -208,10 +215,15 @@ void MixerEngine::process(
             }
 
             outputPeak = std::max(outputPeak, std::max(std::fabs(left), std::fabs(right)));
-            const float mixLeftGain = mixSend * leftPan;
-            const float mixRightGain = mixSend * rightPan;
-            const float hpLeftGain = hpSend * leftPan;
-            const float hpRightGain = hpSend * rightPan;
+            // Mute/disable/solo transitions fade to silence over the same short ramp.
+            left *= state.smoothedActive;
+            right *= state.smoothedActive;
+            const float leftPan = state.smoothedPan > 0.0F ? (1.0F - state.smoothedPan) : 1.0F;
+            const float rightPan = state.smoothedPan < 0.0F ? (1.0F + state.smoothedPan) : 1.0F;
+            const float mixLeftGain = state.smoothedMixSend * leftPan;
+            const float mixRightGain = state.smoothedMixSend * rightPan;
+            const float hpLeftGain = state.smoothedHeadphonesSend * leftPan;
+            const float hpRightGain = state.smoothedHeadphonesSend * rightPan;
             mixLeft[frame] += left * mixLeftGain;
             mixRight[frame] += right * mixRightGain;
             headphonesLeft[frame] += left * hpLeftGain;
@@ -221,15 +233,17 @@ void MixerEngine::process(
         control.outputPeak.store(outputPeak, std::memory_order_relaxed);
     }
 
-    const float mixMaster = masters_.mixMuted.load(std::memory_order_relaxed)
+    const float targetMixMaster = masters_.mixMuted.load(std::memory_order_relaxed)
         ? 0.0F : clamp01(masters_.mix.load(std::memory_order_relaxed));
-    const float hpMaster = masters_.headphonesMuted.load(std::memory_order_relaxed)
+    const float targetHeadphonesMaster = masters_.headphonesMuted.load(std::memory_order_relaxed)
         ? 0.0F : clamp01(masters_.headphones.load(std::memory_order_relaxed));
     for (std::size_t frame = 0; frame < frameCount; ++frame) {
-        mixLeft[frame] *= mixMaster;
-        mixRight[frame] *= mixMaster;
-        headphonesLeft[frame] *= hpMaster;
-        headphonesRight[frame] *= hpMaster;
+        smoothedMixMaster_ += (targetMixMaster - smoothedMixMaster_) * controlStep;
+        smoothedHeadphonesMaster_ += (targetHeadphonesMaster - smoothedHeadphonesMaster_) * controlStep;
+        mixLeft[frame] *= smoothedMixMaster_;
+        mixRight[frame] *= smoothedMixMaster_;
+        headphonesLeft[frame] *= smoothedHeadphonesMaster_;
+        headphonesRight[frame] *= smoothedHeadphonesMaster_;
         mixPeak = std::max(mixPeak, std::max(std::fabs(mixLeft[frame]), std::fabs(mixRight[frame])));
         hpPeak = std::max(hpPeak, std::max(std::fabs(headphonesLeft[frame]), std::fabs(headphonesRight[frame])));
     }
