@@ -8,6 +8,7 @@
 #include <new>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -37,8 +38,8 @@ struct MP_AudioHost {
 
 #if defined(_WIN32)
 namespace {
+constexpr uint32_t kHostSampleRate = 48000;
 constexpr uint32_t kMixerChannels = 6;
-constexpr uint32_t kSampleRate = 48000;
 constexpr uint32_t kCaptureFifoFrames = 48000;
 
 class ComApartment final {
@@ -74,7 +75,7 @@ HRESULT createAudioClient(
     WAVEFORMATEX format{};
     format.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
     format.nChannels = 2;
-    format.nSamplesPerSec = kSampleRate;
+    format.nSamplesPerSec = kHostSampleRate;
     format.wBitsPerSample = 32;
     format.nBlockAlign = static_cast<WORD>(format.nChannels * sizeof(float));
     format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
@@ -158,6 +159,15 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
         return;
     }
 
+    if (renderBufferFrames == 0 || renderBufferFrames > 65536) {
+        setHostError(host, E_INVALIDARG);
+        captureAudio->Stop();
+        renderAudio->Stop();
+        CloseHandle(captureEvent);
+        CloseHandle(renderEvent);
+        return;
+    }
+    host->capture_buffer_frames.store(captureBufferFrames, std::memory_order_relaxed);
     host->render_buffer_frames.store(renderBufferFrames, std::memory_order_relaxed);
     host->state.store(1, std::memory_order_release);
 
@@ -384,6 +394,7 @@ void MP_CALL mp_audio_host_get_status(const MP_AudioHost* host, MP_AudioHostStat
     status->state = host->state.load(std::memory_order_acquire);
     status->last_error = host->last_error.load(std::memory_order_relaxed);
     status->sample_rate = kSampleRate;
+    status->capture_buffer_frames = host->capture_buffer_frames.load(std::memory_order_relaxed);
     status->render_buffer_frames = host->render_buffer_frames.load(std::memory_order_relaxed);
     status->captured_frames = host->captured_frames.load(std::memory_order_relaxed);
     status->rendered_frames = host->rendered_frames.load(std::memory_order_relaxed);
