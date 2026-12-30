@@ -35,7 +35,7 @@ Each strip has independent MIX and HEADPHONES sends. The two stereo buses have s
 - Virtual Windows audio driver: creates five render endpoints and one capture endpoint; not implemented yet.
 - Driver/user-mode transport: bounded low-latency packet/ring-buffer transport; not implemented yet.
 - Native C++ engine: per-channel DSP, dual-bus summing and meters. A C ABI (`MixPilotNative`) exposes parameter/process calls.
-- WASAPI audio host: physical capture/render, device lifecycle, format conversion and diagnostics; not implemented yet.
+- WASAPI audio host: initial event-driven shared-mode physical capture/render path. The current first pass captures one selected physical microphone at 48 kHz stereo float, feeds it to MIC (the other five channels currently receive silence), runs the C++ engine, and sends HEADPHONES BUS to one selected physical render endpoint. It is not yet a full per-device/virtual-channel audio host.
 - Windows desktop app: native WPF control surface, state persistence and local TCP control server.
 - Android remote app: native Java Android Views, locked to landscape; no browser, WebView or audio processing.
 
@@ -59,7 +59,7 @@ The native DLL now has a Core Audio endpoint enumeration API:
 - stable endpoint ID, friendly name, Windows state flags and current console-default marker;
 - immutable snapshots with explicit release functions.
 
-The WPF service layer has a P/Invoke wrapper in `WindowsAudioDevices.cs`. This is a device catalog only: it does not yet open WASAPI streams, select/store devices, or route audio. Treat the endpoint catalog as foundation, not as live audio support.
+The WPF service layer has a P/Invoke wrapper in `WindowsAudioDevices.cs`. `AudioSetupWindow` lists active physical endpoints, persists their stable IDs, and starts/stops the native WASAPI host.
 
 ## Remote protocol
 
@@ -75,6 +75,6 @@ The audio callback must not allocate, log synchronously, access disk, perform ne
 
 Implemented: WPF/Android control foundations, TCP state synchronization, settings persistence, C++ DSP core/C ABI/tests, Windows cloud build workflow, native Windows Core Audio endpoint catalog API and WPF P/Invoke wrapper.
 
-Not yet implemented: WASAPI capture/render host, five virtual playback endpoints, virtual MIX capture endpoint, driver transport, real-time live routing, complete MIC DSP/noise suppression, production installer/signing and hardware integration validation.
+Partially implemented: physical MIC → C++ DSP → physical HEADPHONES routing through the initial WASAPI host. Not yet implemented: virtual GAME/CHAT/MEDIA/AUX playback endpoints, virtual MIX capture endpoint, driver transport, audio inputs for the five app channels, MIX bus delivery to Windows capture clients, adaptive clock-drift correction, full device-loss recovery, complete MIC DSP/noise suppression, production installer/signing and hardware integration validation.
 
 A successful desktop EXE build alone is not a functional system mixer.
