@@ -23,7 +23,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Device ID, friendly name, Windows state and default marker in native API.
 - [x] WPF P/Invoke wrapper for the endpoint catalog.
 - [ ] Windows CI build/test confirms ABI layout and endpoint enumeration.
-- [ ] Connect catalog to device settings and persist physical device IDs (only after the actual audio host can open those devices).
+- [x] Connect catalog to device settings and persist physical device IDs.
 
 ## Milestone 2 — Physical WASAPI audio host
 
@@ -35,7 +35,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Bounded FIFO-occupancy adaptive capture/render clock-drift correction with fractional interpolation and portable unit tests.
 - [ ] Real-device long-duration drift and sample-rate stress testing.
 - [ ] Automatic device-loss detection, re-enumeration and restart/recovery.
-- [ ] MIX BUS delivery to the virtual capture driver.
+- [x] Bounded SPSC MIX BUS FIFO and native read API for background transport.
+- [ ] Background driver transport and delivery to the virtual capture endpoint.
 - [ ] Sample rate / channel format negotiation and conversion.
 - [ ] Buffer-size management, latency/dropout meters and error diagnostics.
 - [ ] Device loss, reconnect and service lifecycle recovery.
@@ -43,10 +44,11 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 
 ## Milestone 3 — Virtual Windows audio endpoints
 
-- [ ] Research and select a maintained Windows driver architecture (investigate Microsoft SysVAD and current WDK guidance).
+- [x] Research and select maintained driver architecture: ACX 1.1 on KMDF using the current Microsoft AudioCodec sample as the baseline.
 - [ ] Five actual virtual render endpoints: GAME, CHAT, MEDIA, AUX 1, AUX 2.
 - [ ] One actual virtual capture endpoint: MIX.
-- [ ] Driver-to-user-mode transport with bounded ring buffers and real-time-safe synchronization.
+- [x] Native SPSC MIX BUS ring and read API.
+- [ ] Background driver-to-user-mode transport with packet timing, back-pressure and recovery.
 - [ ] Connect each virtual render stream to the matching C++ engine input.
 - [ ] Connect MIX BUS to the virtual capture endpoint.
 - [ ] Test independent playback endpoint selection in actual applications/games.
@@ -85,3 +87,7 @@ A compiling EXE/APK, UI controls, device names, or DSP unit tests alone do not s
 
 - [x] Bounded SPSC MIX BUS FIFO and native read API for a future background driver transport.
 - [x] Portable tests for MIX FIFO channel ordering, wrap-around, overflow and drop accounting.
+
+## Driver implementation decision
+
+The selected implementation base is ACX 1.1 / KMDF, pinned to Microsoft Windows-driver-samples commit `bc620750290b6bd463a8168ade5e54255ab9cac7`. The current ACX AudioCodec sample uses a synthetic render stream and exposes one render circuit; it must be adapted to five independent render circuits. Do not expose its sample capture circuit as MixPilot MIX: its default capture path generates a test tone. A real MIX capture endpoint requires the driver transport and packet delivery path first.

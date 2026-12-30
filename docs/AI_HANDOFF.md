@@ -63,8 +63,8 @@ The native DLL exposes Core Audio endpoint snapshot enumeration for render and c
 The native `engine/src/WasapiAudioHost.cpp` is an event-driven shared-mode WASAPI implementation. It captures the selected physical microphone plus up to five optional WASAPI loopback streams identified by configured MixPilot render endpoint IDs. Each source has its own bounded FIFO and adaptive clock correction and is routed to its matching engine strip (GAME..AUX2 indexes 0..4, MIC index 5); HEADPHONES BUS is rendered to the selected physical output. The MixPilot virtual driver is not implemented yet, so the five loopback IDs remain inactive until those endpoints exist. It exports running/error state, sample rate, buffer sizes, maximum source FIFO fill, worst clock correction, active loopback mask and frame/drop counters. Audio is not automatically started; the user explicitly starts it from Audio Devices.
 
 Known limitations of this first pass:
-- GAME/CHAT/MEDIA/AUX1/AUX2 input streams are silent because their virtual render endpoints and driver transport do not exist yet.
-- MIX BUS is computed but not delivered to a Windows capture endpoint.
+- GAME/CHAT/MEDIA/AUX1/AUX2 are implemented as optional WASAPI loopback sources but remain silent until the five virtual render endpoints exist.
+- MIX BUS is computed and copied into a bounded 48,000-frame SPSC ring. `mp_audio_host_read_mix` drains it for a future background driver transport; no background pump, driver transport or Windows capture endpoint exists yet.
 - It applies a bounded (±1000 ppm) FIFO-occupancy PI correction with fractional linear interpolation to compensate for capture/render clock drift; hardware stress validation is still outstanding.
 - It does not yet automatically recover/reopen after device invalidation.
 - Native Windows compilation, ABI layout and real-device runtime tests have not yet been confirmed because recent Actions runs were queued.
@@ -82,7 +82,7 @@ Files include:
 
 The app is WPF targeting `net10.0-windows`. It has six strips (GAME, CHAT, MEDIA, AUX 1, AUX 2, MIC), two sends, basic effect toggles and settings, persisted state, a native DLL wrapper, and remote-control status/pairing display.
 
-Important limitation: the inspected `NativeAudioEngine.cs` only creates the native engine and synchronizes parameters. It does not call `mp_engine_process` or provide live audio buffers. Its status string explicitly says the WASAPI adapter is not connected. There is no complete WASAPI audio host or live routing in the inspected tree.
+The current native engine calls `mp_engine_process` from the event-driven WASAPI worker. Physical MIC is routed to strip 5 and HEADPHONES BUS is rendered to the selected physical output. Up to five optional WASAPI loopback capture clients are wired to strips 0..4, and WPF passes their saved endpoint IDs into the native host. Those five clients remain inactive until the five virtual render endpoints are created by the driver. This is a partial live audio path, not yet a complete Windows system mixer.
 
 ### Android remote
 
@@ -113,7 +113,7 @@ The Windows workflow currently:
 
 The project file references `engine/build-win/Release/MixPilotNative.dll` as a conditional content item. Verify that the DLL is actually present in the published output during a real run; do not assume the path is correct without checking build logs and artifact contents.
 
-A self-contained WPF ZIP is not a full MixPilot system mixer while WASAPI, the virtual driver, device transport, and installer remain absent.
+A self-contained WPF ZIP is not a full MixPilot system mixer while the virtual driver, driver transport, MIX capture endpoint, service lifecycle, and installer remain absent.
 
 ## Required target audio topology
 
@@ -188,7 +188,7 @@ The existing three-band EQ, gate, compressor and simple limiter are a foundation
 
 A reasonable target architecture is:
 
-1. **Virtual Windows audio driver** — exposes the five render endpoints and MIX capture endpoint. A Microsoft SysVAD-derived implementation is a likely baseline to investigate. Confirm current Microsoft sample compatibility, WDK requirements and licensing before choosing the final base.
+1. **Virtual Windows audio driver** — selected architecture: ACX 1.1 on KMDF, based on the current Microsoft AudioCodec sample. Microsoft’s current sample is pinned at `bc620750290b6bd463a8168ade5e54255ab9cac7`; adapt it to five independent render circuits. Do not expose the sample capture circuit as MixPilot MIX: its default capture path generates a test tone.
 2. **Driver/user-mode transport** — safely moves audio packets between the virtual endpoints and the MixPilot audio service. Prefer a bounded, well-defined, real-time-safe ring-buffer/packet design. Do not use blocking device-control calls, disk I/O, network I/O or unbounded locks in the audio callback.
 3. **Native audio service / host** — WASAPI capture/render, device enumeration, event-driven audio, format conversion and error recovery. It consumes virtual render streams, feeds the matching DSP channel, captures the physical microphone into MIC, runs the mixer, sends HEADPHONES BUS to the selected physical output, and sends MIX BUS to the virtual capture endpoint.
 4. **Existing C++ DSP core** — retain the engine and C ABI where sensible; extend the API safely for processing, configuration, meters and diagnostics.
@@ -224,7 +224,7 @@ These are design targets, not already implemented components. Select the most re
 1. Re-check latest branch, PR, Windows/Android workflows and logs. Fix build/test failures before extending the project. Recent runs were repeatedly queued; verify whether the new concurrency setting clears superseded runs.
 2. Make the cloud builds reproducible: Windows WPF + native DLL + tests; Android APK; package metadata and verified artifacts.
 3. Verify the endpoint catalog/PInvoke ABI and physical WASAPI host in Windows CI; then exercise MIC-to-HEADPHONES on real devices, validate the adaptive drift correction on real devices and implement device-loss recovery.
-4. Define and implement the real-time driver-to-service transport.
+4. Implement a background transport worker that drains the SPSC MIX FIFO and bridges to the ACX capture packet path without blocking the WASAPI render thread.
 5. Implement the virtual render/capture driver and install/repair/uninstall package.
 6. Connect all five virtual playback endpoints and physical MIC to the existing DSP engine.
 7. Route the two independent buses to physical HEADPHONES and virtual MIX capture; verify isolation with loopback tests.
