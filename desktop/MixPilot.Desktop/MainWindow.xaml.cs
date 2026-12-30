@@ -43,6 +43,13 @@ public partial class MainWindow : Window
     }
 
 
+    private void OpenAudioSetup(object sender, RoutedEventArgs e)
+    {
+        var window = new AudioSetupWindow(_store.State, _store, _nativeEngine) { Owner = this };
+        window.ShowDialog();
+        EngineStatus.Text = _nativeEngine.Status;
+    }
+
     private void OpenChannelSettings(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: ChannelState channel })
