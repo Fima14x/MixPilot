@@ -123,7 +123,7 @@ public partial class AudioSetupWindow : Window
         else if (status.State == 1)
         {
             StatusText.Text = $"Running · {status.SampleRate} Hz · capture buffer {status.CaptureBufferFrames} frames · render buffer {status.RenderBufferFrames} frames.";
-            DiagnosticsText.Text = $"Captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · capture FIFO drops {status.CaptureOverruns:N0} · microphone underrun frames {status.RenderUnderruns:N0}.";
+            DiagnosticsText.Text = $"Captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · FIFO drops {status.CaptureOverruns:N0} · MIC underruns {status.RenderUnderruns:N0}.";
         }
         else if (status.State == 3)
         {

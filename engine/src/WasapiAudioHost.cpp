@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <new>
 #include <string>
 #include <thread>
@@ -33,6 +34,8 @@ struct MP_AudioHost {
     std::atomic<uint64_t> render_underruns{0};
     std::atomic<uint32_t> capture_buffer_frames{0};
     std::atomic<uint32_t> render_buffer_frames{0};
+    std::atomic<uint32_t> capture_fifo_frames{0};
+    std::atomic<int32_t> capture_drift_ppm{0};
     std::atomic<bool> stop_requested{false};
 #if defined(_WIN32)
     HANDLE stop_event{nullptr};
@@ -207,6 +210,13 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
     size_t fifoRead = 0;
     size_t fifoWrite = 0;
     size_t fifoCount = 0;
+    // Keep a small, bounded target occupancy and continuously trim the
+    // capture-to-render ratio so independent device clocks cannot walk apart.
+    const size_t targetFifoFrames = std::clamp<size_t>(
+        static_cast<size_t>(captureBufferFrames) + static_cast<size_t>(renderBufferFrames),
+        960, kCaptureFifoFrames / 2);
+    double fifoReadPhase = 0.0;
+    double driftIntegral = 0.0;
 
     std::array<std::vector<float>, kMixerChannels> inputLeft;
     std::array<std::vector<float>, kMixerChannels> inputRight;
@@ -281,6 +291,7 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
                     ++fifoCount;
                 }
                 host->captured_frames.fetch_add(frames, std::memory_order_relaxed);
+                host->capture_fifo_frames.store(static_cast<uint32_t>(fifoCount), std::memory_order_relaxed);
                 hr = captureClient->ReleaseBuffer(frames);
                 if (FAILED(hr)) {
                     setHostError(host, hr);
@@ -313,19 +324,50 @@ void runAudioHost(MP_AudioHost* host, std::wstring captureId, std::wstring rende
                 std::fill_n(inputRight[channel].data(), frames, 0.0F);
             }
 
+            // Positive error means capture is arriving faster than render is
+            // consuming. The PI controller adjusts the fractional read step by
+            // at most +/-1000 ppm; linear interpolation performs the correction.
+            const double fifoError = static_cast<double>(fifoCount) -
+                static_cast<double>(targetFifoFrames);
+            driftIntegral = std::clamp(driftIntegral + fifoError * 1.0e-9, -0.0005, 0.0005);
+            const double driftCorrection = std::clamp(
+                fifoError * 1.0e-6 + driftIntegral, -0.001, 0.001);
+            const double readStep = 1.0 + driftCorrection;
+            host->capture_drift_ppm.store(
+                static_cast<int32_t>(std::lround(driftCorrection * 1000000.0)),
+                std::memory_order_relaxed);
+
             uint64_t missingFrames = 0;
             for (UINT32 frame = 0; frame < frames; ++frame) {
                 if (fifoCount == 0) {
                     inputLeft[kMixerChannels - 1][frame] = 0.0F;
                     inputRight[kMixerChannels - 1][frame] = 0.0F;
+                    fifoReadPhase = 0.0;
                     ++missingFrames;
-                } else {
-                    inputLeft[kMixerChannels - 1][frame] = fifoLeft[fifoRead];
-                    inputRight[kMixerChannels - 1][frame] = fifoRight[fifoRead];
-                    fifoRead = (fifoRead + 1) % kCaptureFifoFrames;
-                    --fifoCount;
+                    continue;
+                }
+
+                const size_t nextIndex = (fifoRead + 1) % kCaptureFifoFrames;
+                const float sample0Left = fifoLeft[fifoRead];
+                const float sample0Right = fifoRight[fifoRead];
+                const float sample1Left = fifoCount > 1 ? fifoLeft[nextIndex] : sample0Left;
+                const float sample1Right = fifoCount > 1 ? fifoRight[nextIndex] : sample0Right;
+                const float fraction = static_cast<float>(fifoReadPhase);
+                inputLeft[kMixerChannels - 1][frame] =
+                    sample0Left + (sample1Left - sample0Left) * fraction;
+                inputRight[kMixerChannels - 1][frame] =
+                    sample0Right + (sample1Right - sample0Right) * fraction;
+
+                fifoReadPhase += readStep;
+                const size_t framesToConsume = static_cast<size_t>(fifoReadPhase);
+                if (framesToConsume != 0) {
+                    const size_t consumed = std::min(framesToConsume, fifoCount);
+                    fifoRead = (fifoRead + consumed) % kCaptureFifoFrames;
+                    fifoCount -= consumed;
+                    fifoReadPhase -= static_cast<double>(consumed);
                 }
             }
+            host->capture_fifo_frames.store(static_cast<uint32_t>(fifoCount), std::memory_order_relaxed);
             if (missingFrames != 0)
                 host->render_underruns.fetch_add(missingFrames, std::memory_order_relaxed);
 
@@ -430,6 +472,8 @@ void MP_CALL mp_audio_host_get_status(const MP_AudioHost* host, MP_AudioHostStat
     status->sample_rate = kHostSampleRate;
     status->capture_buffer_frames = host->capture_buffer_frames.load(std::memory_order_relaxed);
     status->render_buffer_frames = host->render_buffer_frames.load(std::memory_order_relaxed);
+    status->capture_fifo_frames = host->capture_fifo_frames.load(std::memory_order_relaxed);
+    status->capture_drift_ppm = host->capture_drift_ppm.load(std::memory_order_relaxed);
     status->captured_frames = host->captured_frames.load(std::memory_order_relaxed);
     status->rendered_frames = host->rendered_frames.load(std::memory_order_relaxed);
     status->capture_overruns = host->capture_overruns.load(std::memory_order_relaxed);

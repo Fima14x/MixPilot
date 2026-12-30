@@ -9,6 +9,8 @@ public readonly record struct AudioHostSnapshot(
     uint SampleRate,
     uint CaptureBufferFrames,
     uint RenderBufferFrames,
+    uint CaptureFifoFrames,
+    int DriftCorrectionPpm,
     ulong CapturedFrames,
     ulong RenderedFrames,
     ulong CaptureOverruns,
@@ -108,12 +110,13 @@ public sealed class NativeAudioEngine : IDisposable
     public AudioHostSnapshot GetAudioHostStatus()
     {
         if (_audioHost == IntPtr.Zero)
-            return new AudioHostSnapshot(2, 0, 48000, 0, 0, 0, 0, 0, 0);
+            return new AudioHostSnapshot(2, 0, 48000, 0, 0, 0, 0, 0, 0, 0, 0);
 
         Native.mp_audio_host_get_status(_audioHost, out var s);
         return new AudioHostSnapshot(s.State, s.LastError, s.SampleRate,
-            s.CaptureBufferFrames, s.RenderBufferFrames, s.CapturedFrames,
-            s.RenderedFrames, s.CaptureOverruns, s.RenderUnderruns);
+            s.CaptureBufferFrames, s.RenderBufferFrames, s.CaptureFifoFrames,
+            s.DriftCorrectionPpm, s.CapturedFrames, s.RenderedFrames,
+            s.CaptureOverruns, s.RenderUnderruns);
     }
 
     public void Dispose()
@@ -153,7 +156,8 @@ public sealed class NativeAudioEngine : IDisposable
         internal struct AudioHostStatusNative
         {
             public int State, LastError;
-            public uint SampleRate, CaptureBufferFrames, RenderBufferFrames;
+            public uint SampleRate, CaptureBufferFrames, RenderBufferFrames, CaptureFifoFrames;
+            public int DriftCorrectionPpm;
             public ulong CapturedFrames, RenderedFrames, CaptureOverruns, RenderUnderruns;
         }
 

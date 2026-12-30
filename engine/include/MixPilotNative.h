@@ -29,6 +29,8 @@ typedef struct MP_AudioHostStatus {
     uint32_t sample_rate;
     uint32_t capture_buffer_frames;
     uint32_t render_buffer_frames;
+    uint32_t capture_fifo_frames;
+    int32_t capture_drift_ppm; /* Adaptive capture-to-render clock correction. */
     uint64_t captured_frames;
     uint64_t rendered_frames;
     uint64_t capture_overruns;
