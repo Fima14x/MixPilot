@@ -21,6 +21,19 @@ extern "C" {
 
 typedef struct MP_Engine MP_Engine;
 typedef struct MP_AudioDeviceList MP_AudioDeviceList;
+typedef struct MP_AudioHost MP_AudioHost;
+
+typedef struct MP_AudioHostStatus {
+    int32_t state;          /* 0 = starting, 1 = running, 2 = stopped, 3 = error */
+    int32_t last_error;     /* HRESULT on Windows */
+    uint32_t sample_rate;
+    uint32_t capture_buffer_frames;
+    uint32_t render_buffer_frames;
+    uint64_t captured_frames;
+    uint64_t rendered_frames;
+    uint64_t capture_overruns;
+    uint64_t render_underruns;
+} MP_AudioHostStatus;
 
 typedef struct MP_AudioDeviceInfo {
     uint32_t flow;       /* 0 = render/playback, 1 = capture/recording */
@@ -73,6 +86,14 @@ MP_API int32_t MP_CALL mp_audio_device_list_get(
     const MP_AudioDeviceList* list, uint32_t index, MP_AudioDeviceInfo* device);
 MP_API int32_t MP_CALL mp_audio_device_list_error(const MP_AudioDeviceList* list);
 MP_API void MP_CALL mp_audio_device_list_destroy(MP_AudioDeviceList* list);
+
+/* Physical WASAPI host: captures a physical microphone into MIC and sends the
+   HEADPHONES BUS to a physical render endpoint. Null/empty IDs select defaults.
+   The host does not create virtual app endpoints; those require the driver layer. */
+MP_API MP_AudioHost* MP_CALL mp_audio_host_start(
+    MP_Engine* engine, const wchar_t* capture_device_id, const wchar_t* render_device_id);
+MP_API void MP_CALL mp_audio_host_stop(MP_AudioHost* host);
+MP_API void MP_CALL mp_audio_host_get_status(const MP_AudioHost* host, MP_AudioHostStatus* status);
 
 MP_API MP_Engine* MP_CALL mp_engine_create(uint32_t channel_count, uint32_t sample_rate);
 MP_API void MP_CALL mp_engine_destroy(MP_Engine* engine);
