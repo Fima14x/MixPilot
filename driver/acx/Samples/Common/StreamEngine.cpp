@@ -27,6 +27,7 @@ Environment:
 #include <mmsystem.h>
 #include <ksmedia.h>
 #include "streamengine.h"
+#include "MixPilotTransport.h"
 
 #ifndef __INTELLISENSE__
 #include "streamengine.tmh"
@@ -971,6 +972,20 @@ CCaptureStreamEngine::GetCapturePacket(
 
 _Use_decl_annotations_
 VOID
+NTSTATUS
+CCaptureStreamEngine::Run()
+{
+    MixPilotMixRingSetActive(TRUE);
+    return CStreamEngine::Run();
+}
+
+NTSTATUS
+CCaptureStreamEngine::Pause()
+{
+    MixPilotMixRingSetActive(FALSE);
+    return CStreamEngine::Pause();
+}
+
 CCaptureStreamEngine::ProcessPacket()
 {
     ULONG currentPacket;
@@ -988,14 +1003,15 @@ CCaptureStreamEngine::ProcessPacket()
         packetBuffer += m_FirstPacketOffset;
     }
 
-    if (m_EnableWaveCapture)
-    {
-        m_WaveReader.ReadWaveData(packetBuffer, m_PacketSize);
-    }
-    else
-    {
-        m_ToneGenerator.GenerateSine(packetBuffer, m_PacketSize);
-    }
+    // The MixPilot MIX endpoint supports 48 kHz stereo PCM16 only. Its
+    // packet callback reads from the nonpaged lock-free ring; missing frames
+    // are zero-filled. No disk I/O, allocation or blocking occurs at DPC level.
+    const ULONG frameBytes = sizeof(SHORT) * 2;
+    const ULONG frameCount = m_PacketSize / frameBytes;
+    (void)MixPilotMixRingRead(reinterpret_cast<SHORT*>(packetBuffer), frameCount);
+    const ULONG writtenBytes = frameCount * frameBytes;
+    if (writtenBytes < m_PacketSize)
+        RtlZeroMemory(packetBuffer + writtenBytes, m_PacketSize - writtenBytes);
 }
 
 _Use_decl_annotations_

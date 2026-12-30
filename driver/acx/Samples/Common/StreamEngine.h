@@ -370,6 +370,18 @@ public:
 
     __drv_maxIRQL(PASSIVE_LEVEL)
     PAGED_CODE_SEG
+    virtual
+    __drv_maxIRQL(PASSIVE_LEVEL)
+    PAGED_CODE_SEG
+    NTSTATUS
+    Run() override;
+
+    virtual
+    __drv_maxIRQL(PASSIVE_LEVEL)
+    PAGED_CODE_SEG
+    NTSTATUS
+    Pause() override;
+
     NTSTATUS
     GetCapturePacket(
         _Out_   ULONG         * LastCapturePacket,
