@@ -19,6 +19,15 @@ extern "C" {
 #endif
 
 typedef struct MP_Engine MP_Engine;
+typedef struct MP_AudioDeviceList MP_AudioDeviceList;
+
+typedef struct MP_AudioDeviceInfo {
+    uint32_t flow;       /* 0 = render/playback, 1 = capture/recording */
+    uint32_t state;      /* DEVICE_STATE_* bit flags from Windows Core Audio */
+    int32_t is_default;  /* nonzero when this is the current console default */
+    wchar_t id[512];     /* stable Windows endpoint ID, UTF-16 */
+    wchar_t name[256];   /* friendly display name, UTF-16 */
+} MP_AudioDeviceInfo;
 
 typedef struct MP_ChannelParams {
     float mix_send;
@@ -54,6 +63,15 @@ typedef struct MP_MeterValues {
     float mix_peak;
     float headphones_peak;
 } MP_MeterValues;
+
+/* Enumerate Windows Core Audio endpoints. The returned list is an immutable
+   snapshot and must be released with mp_audio_device_list_destroy(). */
+MP_API MP_AudioDeviceList* MP_CALL mp_audio_device_list_create(uint32_t flow);
+MP_API uint32_t MP_CALL mp_audio_device_list_count(const MP_AudioDeviceList* list);
+MP_API int32_t MP_CALL mp_audio_device_list_get(
+    const MP_AudioDeviceList* list, uint32_t index, MP_AudioDeviceInfo* device);
+MP_API int32_t MP_CALL mp_audio_device_list_error(const MP_AudioDeviceList* list);
+MP_API void MP_CALL mp_audio_device_list_destroy(MP_AudioDeviceList* list);
 
 MP_API MP_Engine* MP_CALL mp_engine_create(uint32_t channel_count, uint32_t sample_rate);
 MP_API void MP_CALL mp_engine_destroy(MP_Engine* engine);
