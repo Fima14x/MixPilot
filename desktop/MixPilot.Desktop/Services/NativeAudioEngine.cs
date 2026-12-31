@@ -65,12 +65,12 @@ public sealed class NativeAudioEngine : IDisposable
     private static void ValidateNativeAudioStatusLayout()
     {
         var size = Marshal.SizeOf<Native.AudioHostStatusNative>();
-        if (size != 112 ||
-            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorGame)).ToInt32() != 88 ||
-            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorChat)).ToInt32() != 92 ||
-            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorMedia)).ToInt32() != 96 ||
-            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorAux1)).ToInt32() != 100 ||
-            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorAux2)).ToInt32() != 104)
+        if (size != 104 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorGame)).ToInt32() != 80 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorChat)).ToInt32() != 84 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorMedia)).ToInt32() != 88 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorAux1)).ToInt32() != 92 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorAux2)).ToInt32() != 96)
         {
             throw new TypeLoadException(
                 $"MixPilot native audio status ABI mismatch (managed size {size}, expected 112 bytes).");
