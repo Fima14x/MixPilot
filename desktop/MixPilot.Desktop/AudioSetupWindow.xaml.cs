@@ -177,7 +177,17 @@ public partial class AudioSetupWindow : Window
         {
             StatusText.Text = $"Running · {status.SampleRate} Hz · capture buffer {status.CaptureBufferFrames} frames · render buffer {status.RenderBufferFrames} frames.";
             var activeLoopbacks = System.Numerics.BitOperations.PopCount(status.LoopbackActiveMask);
-            DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · input FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · MIX FIFO {status.MixBusFifoFrames:N0} frames · FIFO drops {status.MixBusDroppedFrames:N0} · driver: {_mixBusTransport.Status} · input overruns {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0}.";
+            var routeSummary = string.Join(" · ", _state.Channels.Take(5).Select((channel, index) =>
+            {
+                var active = (status.LoopbackActiveMask & (1u << index)) != 0;
+                var configured = !string.IsNullOrWhiteSpace(channel.AudioDeviceId);
+                var routeState = active ? "ACTIVE" : configured ? "INACTIVE" : "NOT FOUND";
+                return $"{channel.Name}: {routeState}";
+            }));
+            var micState = string.IsNullOrWhiteSpace(_state.CaptureDeviceId)
+                ? "MIC: NOT CONFIGURED"
+                : "MIC: CONNECTED";
+            DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · input FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · MIX FIFO {status.MixBusFifoFrames:N0} frames · FIFO drops {status.MixBusDroppedFrames:N0} · driver: {_mixBusTransport.Status} · input overruns {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0}.{Environment.NewLine}{micState} · {routeSummary}.";
         }
         else if (status.State == 4)
         {
