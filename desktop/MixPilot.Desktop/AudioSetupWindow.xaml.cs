@@ -164,7 +164,9 @@ public partial class AudioSetupWindow : Window
         StartButton.IsEnabled = !hostActive;
         StopButton.IsEnabled = hostActive;
 
-        if (status.State != 3)
+        // Keep the same failure deduplicated across the reconnecting/starting
+        // transitions. Clear it only after a stable running or stopped state.
+        if (status.State is 1 or 2)
             _lastLoggedAudioError = null;
 
         if (status.State == 0)
