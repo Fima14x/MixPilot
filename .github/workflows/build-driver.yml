@@ -91,6 +91,30 @@ jobs:
             Copy-Item (Join-Path ".\driver\acx" $name) (Join-Path $out $name) -Force
           }
 
+          $manifestFiles = Get-ChildItem $out -File |
+            Where-Object { $_.Name -in @("MixPilotAcx.sys", "MixPilotAcx.inf", "mixpilotacx.cat", "MixPilotAcx.pdb") } |
+            Sort-Object Name |
+            ForEach-Object {
+              [pscustomobject]@{
+                Name = $_.Name
+                SizeBytes = $_.Length
+                SHA256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+              }
+            }
+          $manifest = [pscustomobject]@{
+            SchemaVersion = 1
+            Commit = $env:GITHUB_SHA
+            RunId = $env:GITHUB_RUN_ID
+            Architecture = "x64"
+            Configuration = "Release"
+            GeneratedUtc = [DateTime]::UtcNow.ToString("o")
+            Files = @($manifestFiles)
+          }
+          $manifest | ConvertTo-Json -Depth 5 |
+            Set-Content (Join-Path $out "Manifest.json") -Encoding UTF8
+          Write-Host "Wrote driver package manifest with $(@($manifestFiles).Count) file hashes."
+
+
       - name: Upload ACX driver build logs and package
         if: always()
         uses: actions/upload-artifact@v4

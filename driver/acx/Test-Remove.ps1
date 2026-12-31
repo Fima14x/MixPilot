@@ -56,7 +56,11 @@ if ($RemoveTestCertificate) {
             }
         }
         Remove-Item -LiteralPath $thumbprintFile -Force
-        Write-Host 'Removed the local MixPilot test certificate from machine certificate stores.'
+        $cerFile = Join-Path $packageDirectoryResolved 'MixPilotTestCert.cer'
+        if (Test-Path -LiteralPath $cerFile) {
+            Remove-Item -LiteralPath $cerFile -Force
+        }
+        Write-Host 'Removed the local MixPilot test certificate from machine certificate stores and the package folder.'
     }
     else {
         Write-Host 'No MixPilot test certificate thumbprint file was found.'
