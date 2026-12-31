@@ -11,14 +11,17 @@ public partial class AudioSetupWindow : Window
     private readonly MixerState _state;
     private readonly MixerStateStore _store;
     private readonly NativeAudioEngine _engine;
+    private readonly MixBusTransport _mixBusTransport;
     private readonly DispatcherTimer _statusTimer;
 
-    public AudioSetupWindow(MixerState state, MixerStateStore store, NativeAudioEngine engine)
+    public AudioSetupWindow(
+        MixerState state, MixerStateStore store, NativeAudioEngine engine, MixBusTransport mixBusTransport)
     {
         InitializeComponent();
         _state = state;
         _store = store;
         _engine = engine;
+        _mixBusTransport = mixBusTransport;
 
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _statusTimer.Tick += (_, _) => RefreshStatus();
@@ -94,7 +97,10 @@ public partial class AudioSetupWindow : Window
                     ? null
                     : channel.AudioDeviceId)
                 .ToArray();
+            // The transport reads the native host handle; stop it before replacing that host.
+            _mixBusTransport.Stop();
             _engine.StartPhysicalAudio(capture.Id, render.Id, loopbackIds);
+            _mixBusTransport.Start();
             StatusText.Text = "WASAPI host is starting…";
             RefreshStatus();
         }
@@ -108,6 +114,7 @@ public partial class AudioSetupWindow : Window
     {
         try
         {
+            _mixBusTransport.Stop();
             _engine.StopPhysicalAudio();
             StatusText.Text = "Physical audio host stopped.";
             RefreshStatus();
@@ -144,7 +151,7 @@ public partial class AudioSetupWindow : Window
         {
             StatusText.Text = $"Running · {status.SampleRate} Hz · capture buffer {status.CaptureBufferFrames} frames · render buffer {status.RenderBufferFrames} frames.";
             var activeLoopbacks = System.Numerics.BitOperations.PopCount(status.LoopbackActiveMask);
-            DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · input FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · MIX queue {status.MixBusFifoFrames:N0} frames · MIX drops {status.MixBusDroppedFrames:N0} · input FIFO drops {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0}.";
+            DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · input FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · MIX FIFO {status.MixBusFifoFrames:N0} frames · FIFO drops {status.MixBusDroppedFrames:N0} · driver: {_mixBusTransport.Status} · input overruns {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0}.";
         }
         else if (status.State == 3)
         {

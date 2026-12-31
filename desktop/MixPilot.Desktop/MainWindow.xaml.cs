@@ -10,12 +10,14 @@ public partial class MainWindow : Window
     private readonly MixerStateStore _store;
     private readonly RemoteControlServer _remote;
     private readonly NativeAudioEngine _nativeEngine;
+    private readonly MixBusTransport _mixBusTransport;
 
     public MainWindow()
     {
         InitializeComponent();
         _store = new MixerStateStore(new DispatcherSynchronizationContext(Dispatcher));
         _nativeEngine = new NativeAudioEngine(_store.State);
+        _mixBusTransport = new MixBusTransport(_nativeEngine);
         DataContext = _store.State;
         _store.Changed += OnStateChanged;
 
@@ -45,7 +47,7 @@ public partial class MainWindow : Window
 
     private void OpenAudioSetup(object sender, RoutedEventArgs e)
     {
-        var window = new AudioSetupWindow(_store.State, _store, _nativeEngine) { Owner = this };
+        var window = new AudioSetupWindow(_store.State, _store, _nativeEngine, _mixBusTransport) { Owner = this };
         window.ShowDialog();
         EngineStatus.Text = _nativeEngine.Status;
     }
@@ -67,6 +69,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _store.Changed -= OnStateChanged;
+        _mixBusTransport.Dispose();
         _nativeEngine.Dispose();
         _remote.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _store.Dispose();
