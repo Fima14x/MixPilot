@@ -57,7 +57,7 @@ Codec_EvtIoDeviceControl(
 
     if (IoControlCode == IOCTL_MIXPILOT_WRITE_MIX)
     {
-        constexpr size_t headerSize = FIELD_OFFSET(MIXPILOT_MIX_PACKET, Samples);
+        const size_t headerSize = FIELD_OFFSET(MIXPILOT_MIX_PACKET, Samples);
         if (InputBufferLength < headerSize || OutputBufferLength < sizeof(ULONG))
         {
             status = STATUS_BUFFER_TOO_SMALL;

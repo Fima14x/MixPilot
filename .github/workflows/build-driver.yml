@@ -67,7 +67,10 @@ jobs:
             Write-Host "Collected $($file.FullName)"
           }
           if (-not (Test-Path (Join-Path $out "MixPilotAcx.sys"))) {
-            Write-Host "No SYS output was produced; build may have failed before link."
+            throw "Build did not produce MixPilotAcx.sys; refusing to publish an incomplete driver artifact."
+          }
+          if (-not (Test-Path (Join-Path $out "MixPilotAcx.inf"))) {
+            throw "Build output is missing MixPilotAcx.inf."
           }
 
       - name: Upload ACX driver build logs and package

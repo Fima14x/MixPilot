@@ -53,26 +53,37 @@ $stampInfDirectory = Split-Path -Parent $stampInf.FullName
 $env:PATH = "$stampInfDirectory;$env:PATH"
 Write-Host "Using StampInf: $($stampInf.FullName)"
 
-$msbuildPath = (Get-Command msbuild.exe -ErrorAction SilentlyContinue).Source
-if (-not $msbuildPath) {
-    $msbuildPath = (Get-Command msbuild -ErrorAction SilentlyContinue).Source
+# The WDK NuGet x64 package ships x64 InfVerif.dll, not its x86 counterpart.
+# Use 64-bit MSBuild so the WDK tasks resolve the matching x64 verification tools.
+$msbuildPath = $null
+$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+if (Test-Path $vswhere) {
+    $resolved = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\amd64\MSBuild.exe' |
+        Select-Object -First 1
+    if ($resolved -and (Test-Path $resolved)) {
+        $msbuildPath = $resolved
+    }
 }
 
-# GitHub-hosted Visual Studio images do not always put MSBuild on PATH.
-# Resolve it from the installed VS instance instead of assuming a fixed edition path.
+# If MSBuild is already on PATH, accept it only when the executable is the
+# 64-bit host or when its sibling amd64 executable can be located.
 if (-not $msbuildPath) {
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-    if (Test-Path $vswhere) {
-        $resolved = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' |
-            Select-Object -First 1
-        if ($resolved -and (Test-Path $resolved)) {
-            $msbuildPath = $resolved
+    $candidate = (Get-Command msbuild.exe -ErrorAction SilentlyContinue).Source
+    if (-not $candidate) {
+        $candidate = (Get-Command msbuild -ErrorAction SilentlyContinue).Source
+    }
+    if ($candidate -and $candidate -match '\\amd64\\MSBuild\.exe$') {
+        $msbuildPath = $candidate
+    } elseif ($candidate) {
+        $amd64Candidate = Join-Path (Split-Path -Parent $candidate) "amd64\MSBuild.exe"
+        if (Test-Path $amd64Candidate) {
+            $msbuildPath = $amd64Candidate
         }
     }
 }
 
 if (-not $msbuildPath) {
-    throw "MSBuild was not found. Install Visual Studio with Desktop C++ and Windows Driver development tools."
+    throw "64-bit MSBuild was not found. Install Visual Studio with Desktop C++ and Windows Driver development tools."
 }
 
 Write-Host "Using MSBuild: $msbuildPath"
