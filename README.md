@@ -33,9 +33,10 @@ This is still an engineering build, not a validated release. The source now cont
 - A shared-mode WASAPI host that captures a physical microphone into MIC and up to five virtual-endpoint loopback sources into GAME/CHAT/MEDIA/AUX 1/AUX 2 in fixed channel order, processes all six strips through the C++ DSP, and renders HEADPHONES BUS to the selected physical output.
 - An ACX 1.1/KMDF driver source with five render circuits and a real MixPilot MIX capture circuit.
 - A bounded kernel SPSC packet ring, a versioned WDF IOCTL producer, and a desktop background worker that transfers MIX BUS frames to the capture endpoint.
+- ACX pin format callbacks validate the advertised PCM formats; MixPilot MIX capture uses only the live ring and not the sample tone/WAV generator.
 - Native Android and WPF control surfaces; phone/network connectivity is not part of the audio path.
 
-The ACX driver has now completed its first successful x64 WDK build: CI produced `MixPilotAcx.sys`, INF and CAT, and the WDK Signability test completed. The package is unsigned and has **not yet been installed or runtime-tested**. The five virtual render circuits and capture endpoint must be installed and verified on Windows before they can be used by games, Discord or OBS. The render/loopback route, kernel/user transport latency, long-duration clock drift, device-loss recovery and clean installation/uninstallation still require integration testing. Do not install an unverified test driver on a daily-use PC.
+The ACX driver has completed successful x64 WDK builds, but the package is unsigned and has **not yet been installed or runtime-tested**. Render pins accept stereo PCM16 at 44.1/48 kHz; MixPilot MIX capture accepts stereo PCM16 at 48 kHz and reads only the live MIX ring. The five virtual render circuits and capture endpoint must still be installed and verified on Windows before they can be used by games, Discord or OBS. Render/loopback audio, kernel/user transport latency, long-duration clock drift, device-loss recovery and clean installation/uninstallation still require integration testing. Do not install an unverified test driver on a daily-use PC.
 
 ## CI status — 2026-12-31
 
@@ -53,10 +54,12 @@ Latest verified feature-branch checks: Windows run 52959023720, portable C++ tes
   - CAT: `454741D80424648326C8F96E5D66BD95702B78651DE9DF9ACF4B119D52C03EA1`
 - Android APK build: [run 52944299657](https://github.com/Fima14x/MixPilot/actions/runs/52944299657), successful. Artifact `18321846122`; `app-debug.apk` is 860,014 bytes, contains AndroidManifest.xml and DEX classes. SHA256: `edc704091aa84576fb7e37a72b2fe891527abbf38a50636bd695031742b95c10`.
 - The desktop app has per-channel input/output and MIX/HEADPHONES peak meters sourced from native DSP; meter values are not persisted with settings.
-- Primary WASAPI mic/output endpoint invalidation triggers automatic reopen attempts with interruptible bounded backoff (250 ms to 5 s). Routing remains pinned to the saved endpoint IDs. Optional loopback-source recovery still needs separate runtime validation.
+- Physical WASAPI mic/output and optional loopback invalidation trigger bounded host reopen attempts (250 ms to 5 s), preserving saved endpoint IDs. A full-host restart can briefly interrupt the physical monitor path.
+- Android uses a 15-second read timeout for missed state heartbeats; manual cancel closes in-flight connects and queued writes remain bound to their original socket session.
+- Unreadable settings JSON is preserved as a timestamped backup before default state is loaded.
 - Remote TCP reads are bounded, connection counts are capped, state snapshots are atomically cached rather than synchronously marshalled from network threads, slow clients skip intermediate broadcasts, and reserved client slots are released even if the authentication reply fails.
 - Android reconnects automatically with bounded backoff and refreshes state every five seconds.
-- All three artifacts were downloaded and inspected. CI confirms compilation and packaging, not physical audio behavior. The driver is unsigned and has not been installed; endpoint enumeration, real loopback/MIX capture, Android pairing on a physical phone, actual device-loss recovery and long-duration stability remain unverified.
+- The latest CI run set passed Windows, C++ tests, ACX and Android: [Windows 52961046576](https://github.com/Fima14x/MixPilot/actions/runs/52961046576), [C++ tests 52961046654](https://github.com/Fima14x/MixPilot/actions/runs/52961046654), [ACX 52961046577](https://github.com/Fima14x/MixPilot/actions/runs/52961046577), [Android 52961046680](https://github.com/Fima14x/MixPilot/actions/runs/52961046680). Fresh artifacts: Windows ID 18327908827, ACX ID 18328103380, Android ID 18328272660. CI confirms compilation and packaging, not physical audio behavior. The driver is unsigned and has not been installed; endpoint enumeration, real loopback/MIX capture, Android pairing on a physical phone, actual device-loss recovery and long-duration stability remain unverified.
 
 Desktop diagnostics are written to `%LocalAppData%\MixPilot\logs\mixpilot-YYYYMMDD.log`; open the folder from the desktop app with **OPEN LOGS**.
 
