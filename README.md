@@ -46,7 +46,7 @@ Latest verified implementation head before diagnostics hardening: `ad3ccc5` (`fe
 - Portable C++ tests: https://github.com/Fima14x/MixPilot/actions/runs/52934125121.
 - The ACX package contains `Manifest.json` with SHA256 entries for SYS/INF/CAT/PDB and the four VM test helper scripts.
 
-Desktop diagnostics are written to \`%LocalAppData%\MixPilot\logs\mixpilot-YYYYMMDD.log\`. When reporting a startup/audio error, attach the current log (remove any personal details first).
+Desktop diagnostics are written to `%LocalAppData%\MixPilot\logs\mixpilot-YYYYMMDD.log`. When reporting a startup/audio error, attach the current log (remove any personal details first).
 
 The ACX artifact includes VM-only test signing, installation, six-endpoint enumeration and removal helpers plus a SHA256 manifest. All five PowerShell scripts passed AST parsing on the Windows runner. The driver package is **unsigned and not installed**; successful compilation does not yet verify endpoint enumeration, real loopback audio, MIX recording in OBS/Discord, transport latency or recovery. Test installation must happen in a disposable Windows VM or dedicated test machine, not on a daily-use PC.
 

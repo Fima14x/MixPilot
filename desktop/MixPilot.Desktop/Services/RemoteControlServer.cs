@@ -13,6 +13,7 @@ namespace MixPilot.Desktop.Services;
 public sealed class RemoteControlServer : IAsyncDisposable
 {
     public const int Port = 8766;
+    private const int MaxProtocolLineChars = 16 * 1024;
     private readonly MixerStateStore _store;
     private readonly TcpListener _listener = new(IPAddress.Any, Port);
     private readonly CancellationTokenSource _stop = new();
@@ -71,12 +72,12 @@ public sealed class RemoteControlServer : IAsyncDisposable
     {
         var id = Guid.NewGuid();
         var authenticated = false;
-        await using var session = new ClientSession(tcp);
         try
         {
+            await using var session = new ClientSession(tcp);
             using var authTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             authTimeout.CancelAfter(TimeSpan.FromSeconds(10));
-            var firstLine = await session.Reader.ReadLineAsync(authTimeout.Token);
+            var firstLine = await session.ReadLineAsync(authTimeout.Token);
             if (firstLine is null) return;
             using (var doc = JsonDocument.Parse(firstLine))
             {
@@ -103,17 +104,13 @@ public sealed class RemoteControlServer : IAsyncDisposable
 
             while (!cancellationToken.IsCancellationRequested)
             {
-                var line = await session.Reader.ReadLineAsync(cancellationToken);
+                var line = await session.ReadLineAsync(cancellationToken);
                 if (line is null) break;
-                if (line.Length > 16 * 1024)
-                {
-                    await session.SendAsync(new { type = "error", message = "Command is too large" }, _jsonOptions);
-                    break;
-                }
-                try { HandleMessage(line); }
+                try { await HandleMessage(line, session); }
                 catch { await session.SendAsync(new { type = "error", message = "Некорректная команда" }, _jsonOptions); }
             }
         }
+        catch (InvalidDataException) { }
         catch (IOException) { }
         catch (SocketException) { }
         catch (OperationCanceledException) { }
@@ -144,7 +141,7 @@ public sealed class RemoteControlServer : IAsyncDisposable
         }
     }
 
-    private void HandleMessage(string line)
+    private async Task HandleMessage(string line, ClientSession requestingClient)
     {
         using var doc = JsonDocument.Parse(line);
         // The mixer store applies remote changes on the WPF UI thread. Clone the
@@ -153,7 +150,8 @@ public sealed class RemoteControlServer : IAsyncDisposable
         switch (ReadString(root, "type"))
         {
             case "get_state":
-                BroadcastState();
+                await requestingClient.SendAsync(
+                    new { type = "state", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
                 break;
             case "set_channel":
             {
@@ -246,14 +244,17 @@ public sealed class RemoteControlServer : IAsyncDisposable
         private readonly TcpClient _tcp;
         private readonly NetworkStream _stream;
         private readonly SemaphoreSlim _sendLock = new(1, 1);
-        public StreamReader Reader { get; }
+        private readonly BoundedLineReader _reader;
 
         public ClientSession(TcpClient tcp)
         {
             _tcp = tcp;
             _stream = tcp.GetStream();
-            Reader = new StreamReader(_stream, new UTF8Encoding(false), false, 4096, leaveOpen: true);
+            _reader = new BoundedLineReader(new StreamReader(_stream, new UTF8Encoding(false), false, 4096, leaveOpen: true));
         }
+
+        public Task<string?> ReadLineAsync(CancellationToken cancellationToken) =>
+            _reader.ReadLineAsync(cancellationToken);
 
         public async Task SendAsync<T>(T payload, JsonSerializerOptions options)
         {
@@ -280,12 +281,52 @@ public sealed class RemoteControlServer : IAsyncDisposable
         public void Dispose() => _tcp.Dispose();
         public ValueTask DisposeAsync()
         {
-            Reader.Dispose();
+            _reader.Dispose();
             _stream.Dispose();
             _tcp.Dispose();
             // Semaphore is intentionally left undisposed: an in-flight broadcast
             // may still be unwinding while the session is being removed.
             return ValueTask.CompletedTask;
         }
+    }
+
+    /// <summary>
+    /// Reads newline-delimited protocol frames without allowing an unbounded line
+    /// to be accumulated from a LAN client.
+    /// </summary>
+    private sealed class BoundedLineReader : IDisposable
+    {
+        private readonly StreamReader _reader;
+        private readonly char[] _buffer = new char[1024];
+        private int _offset;
+        private int _count;
+
+        public BoundedLineReader(StreamReader reader) => _reader = reader;
+
+        public async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
+        {
+            var line = new StringBuilder(128);
+            while (true)
+            {
+                if (_offset >= _count)
+                {
+                    _count = await _reader.ReadAsync(_buffer.AsMemory(), cancellationToken);
+                    _offset = 0;
+                    if (_count == 0)
+                        return line.Length == 0 ? null : line.ToString();
+                }
+
+                var value = _buffer[_offset++];
+                if (value == '\n')
+                    return line.ToString();
+                if (value == '\r')
+                    continue;
+                if (line.Length >= MaxProtocolLineChars)
+                    throw new InvalidDataException($"Protocol line exceeds {MaxProtocolLineChars} characters.");
+                line.Append(value);
+            }
+        }
+
+        public void Dispose() => _reader.Dispose();
     }
 }
