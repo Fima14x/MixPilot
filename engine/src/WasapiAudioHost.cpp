@@ -607,6 +607,13 @@ void runAudioHost(
             sourceAudio[channel]->Stop();
     }
 
+    // The host no longer owns live loopback streams after leaving this worker
+    // loop. Do not let the UI report stale ACTIVE routes during automatic reopen.
+    // Keep per-route HRESULTs intact so the actual failure remains diagnosable.
+    host->loopback_active_mask.store(0, std::memory_order_release);
+    host->capture_fifo_frames.store(0, std::memory_order_relaxed);
+    host->capture_drift_ppm.store(0, std::memory_order_relaxed);
+
     if (host->state.load(std::memory_order_acquire) != 3)
         host->state.store(2, std::memory_order_release);
 }
