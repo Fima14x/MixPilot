@@ -17,7 +17,8 @@ The five virtual render endpoints and the MixPilot MIX recording endpoint requir
 2. Run `MixPilot.exe` (the package includes `MixPilotNative.dll`; no separate .NET runtime is required).
 3. Open **AUDIO DEVICES**, select the physical microphone and headphones/speakers, then press **START AUDIO**. This path does not require the ACX driver.
 4. The five virtual playback routes become active only after the ACX driver is installed and Windows enumerates all five endpoints. After installing/reconnecting the driver, refresh devices and press STOP then START AUDIO to reload the endpoint IDs.
-5. The `MixPilot MIX` recording endpoint is intended for OBS/Discord. Verify the endpoint and live recording in a disposable Windows VM or dedicated test machine before relying on it.
+5. If a virtual input is inactive, AUDIO DEVICES shows its per-endpoint HRESULT (for example, GAME: ERROR 0x...). Use that code and the desktop logs when diagnosing driver installation or format errors.
+6. The `MixPilot MIX` recording endpoint is intended for OBS/Discord. Verify the endpoint and live recording in a disposable Windows VM or dedicated test machine before relying on it.
 
 The ACX CI artifact includes VM-only test signing, installation, endpoint-enumeration and removal helpers. Follow `driver/acx/README.md`; do not disable Secure Boot or install the test driver on a daily-use computer.
 
