@@ -944,6 +944,14 @@ CCaptureStreamEngine::ReleaseHardware()
 {
     PAGED_CODE();
 
+    // ReleaseHardware may be followed by another PrepareHardware on the same
+    // stream object. Drop ownership here so a later Run can acquire the ring.
+    if (m_MixRingActive)
+    {
+        MixPilotMixRingSetActive(FALSE);
+        m_MixRingActive = FALSE;
+    }
+
     if (m_EnableWaveCapture)
     {
         m_WaveReader.WaitAllWorkItems();

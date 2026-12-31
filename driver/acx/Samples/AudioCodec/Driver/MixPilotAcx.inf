@@ -72,7 +72,7 @@ KmdfService = MixPilotAcx, Audio_wdfsect
 [Audio_wdfsect]
 KmdfLibraryVersion = $KMDFVERSION$
 
-; Five separate render interfaces, one per MixPilot app strip. MIX capture is intentionally not exposed yet.
+; Five separate render interfaces, one per MixPilot app strip, plus the MixPilot MIX capture endpoint.
 [Audio_Device.I.Game]
 AddReg=Audio_Device.I.Game.AddReg
 [Audio_Device.I.Game.AddReg]

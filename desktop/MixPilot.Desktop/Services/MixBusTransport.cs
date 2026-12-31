@@ -133,12 +133,14 @@ public sealed class MixBusTransport : IDisposable
                     {
                         var error = Marshal.GetLastWin32Error();
                         SetStatus($"MIX driver disconnected (Win32 {error}); reconnecting");
+                        _stopEvent.WaitOne(250);
                         break;
                     }
 
                     if (returned < sizeof(uint) || accepted > frames)
                     {
                         SetStatus("MIX driver returned an invalid packet acknowledgement");
+                        _stopEvent.WaitOne(250);
                         break;
                     }
 
