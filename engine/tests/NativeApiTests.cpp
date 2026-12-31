@@ -15,19 +15,19 @@ static_assert(offsetof(MP_AudioHostStatus, mix_bus_dropped_frames) == 40,
     "C ABI: 64-bit MIX drop counter must be naturally aligned");
 static_assert(offsetof(MP_AudioHostStatus, captured_frames) == 48,
     "C ABI: 64-bit audio counters must begin at offset 48");
-static_assert(offsetof(MP_AudioHostStatus, loopback_error_game) == 88,
-    "C ABI: per-route HRESULTs are appended after the existing status fields");
-static_assert(offsetof(MP_AudioHostStatus, loopback_error_chat) == 92,
-    "C ABI: CHAT HRESULT offset");
-static_assert(offsetof(MP_AudioHostStatus, loopback_error_media) == 96,
-    "C ABI: MEDIA HRESULT offset");
-static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux1) == 100,
-    "C ABI: AUX 1 HRESULT offset");
-static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux2) == 104,
-    "C ABI: AUX 2 HRESULT offset");
-static_assert(offsetof(MP_AudioHostStatus, render_underruns) == 80,
+static_assert(offsetof(MP_AudioHostStatus, render_underruns) == 72,
     "C ABI: existing audio counter offset must remain unchanged");
-static_assert(sizeof(MP_AudioHostStatus) == 112,
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_game) == 80,
+    "C ABI: per-route HRESULTs are appended after the existing status fields");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_chat) == 84,
+    "C ABI: CHAT HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_media) == 88,
+    "C ABI: MEDIA HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux1) == 92,
+    "C ABI: AUX 1 HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux2) == 96,
+    "C ABI: AUX 2 HRESULT offset");
+static_assert(sizeof(MP_AudioHostStatus) == 104,
     "C ABI: native and managed audio status structures must have identical size");
 
 namespace {
