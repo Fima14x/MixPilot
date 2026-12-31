@@ -60,13 +60,29 @@ Return Value:
 --*/
 {
     UNREFERENCED_PARAMETER(Pin);
-    UNREFERENCED_PARAMETER(DataFormat);
-
     PAGED_CODE();
 
-    // NOTE: update device/mixed format here.
+    // MixPilot MIX is a fixed PCM16, stereo, 48 kHz recording endpoint. Keep
+    // this callback aligned with Capture_AllocateSupportedFormats and the
+    // PCM16 transport packet layout consumed by MixPilotMixRingRead().
+    auto* wave = static_cast<PWAVEFORMATEXTENSIBLE>(
+        AcxDataFormatGetWaveFormatExtensible(DataFormat));
+    if (wave == nullptr)
+        return STATUS_NO_MATCH;
 
-    return STATUS_NOT_SUPPORTED;
+    const auto& format = wave->Format;
+    const bool validPcm =
+        format.wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
+        format.nChannels == 2 &&
+        format.nSamplesPerSec == 48000 &&
+        format.wBitsPerSample == 16 &&
+        format.nBlockAlign == sizeof(SHORT) * 2 &&
+        format.nAvgBytesPerSec == 48000 * sizeof(SHORT) * 2 &&
+        wave->Samples.wValidBitsPerSample == 16 &&
+        wave->dwChannelMask == KSAUDIO_SPEAKER_STEREO &&
+        IsEqualGUID(wave->SubFormat, KSDATAFORMAT_SUBTYPE_PCM);
+
+    return validPcm ? STATUS_SUCCESS : STATUS_NO_MATCH;
 }
 
 ///////////////////////////////////////////////////////////
