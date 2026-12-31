@@ -537,12 +537,17 @@ public final class MainActivity extends Activity {
                         throw new PairingException(response.optString("message", "Pairing failed"));
                     throw new IOException("Invalid authentication response");
                 }
+                if (manualDisconnect) {
+                    closeSocket();
+                    return;
+                }
 
                 connected = true;
                 connecting = false;
                 retrySeconds = 1;
                 JSONObject initialState = response.getJSONObject("state");
                 runOnUiThread(() -> {
+                    if (manualDisconnect || !connected) return;
                     statusText.setText("Connected · " + address);
                     connectButton.setText("DISCONNECT");
                     hostInput.setVisibility(View.GONE);
