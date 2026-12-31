@@ -66,6 +66,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Background desktop-to-driver packet transport source with bounded packets and acceptance counts.
 - [ ] Packet timing, driver back-pressure recovery and sustained clock-drift validation.
 - [x] Wire each configured virtual render endpoint ID to its matching C++ DSP input index in source (GAME→0, CHAT→1, MEDIA→2, AUX 1→3, AUX 2→4); runtime endpoint/audio validation remains pending.
+- [x] Resolve WPF endpoint IDs by stable strip identity and reject a channel collection that does not match the native six-strip order; Windows CI build passed.
 - [ ] Reconnect an individual virtual loopback source after endpoint invalidation without blocking the physical render path.
 - [x] Connect MIX BUS to the virtual capture endpoint in source (native FIFO → desktop worker → IOCTL → kernel ring → ACX packet callback); runtime validation pending.
 - [ ] Test independent playback endpoint selection in actual applications/games.
