@@ -22,4 +22,6 @@ The project uses Android Gradle Plugin 9.1.1, Gradle 9.3.1, JDK 17+ and Android 
 3. Enter one of the PC's displayed IPv4 addresses and the six-digit pair code in Android.
 4. Press CONNECT. The app remembers the PC address. The session code remains valid until MixPilot closes; up to four phones can be connected at once.
 
-The TCP port is 8766. Allow MixPilot through Windows Firewall for private networks only. Do not forward this port to the internet. This development connection is not encrypted, so use it only on a trusted local network.
+The TCP port is 8766. Windows sends a state heartbeat every five seconds; the Android client times out a silent connection after 15 seconds and retries with bounded backoff. Manual disconnect also cancels a connection while the TCP handshake is still in progress. The server limits failed pairing attempts per IP.
+
+Allow MixPilot through Windows Firewall for private networks only. Do not forward this port to the internet. This development connection is not encrypted, so use it only on a trusted local network.
