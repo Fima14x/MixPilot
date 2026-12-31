@@ -88,7 +88,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [ ] Verify all six strips feed both buses independently.
 - [ ] Verify MIX and HEADPHONES bus isolation using loopback/capture tests.
 - [x] Add real-time per-channel input/output and MIX/HEADPHONES bus peak meters to the desktop UI using the native DSP meter API.
-- [x] Show ACTIVE/INACTIVE/NOT FOUND diagnostics per virtual loopback route in Audio Setup.
+- [x] Show ACTIVE/INACTIVE/NOT FOUND/ERROR diagnostics and per-endpoint HRESULTs for each virtual loopback route in Audio Setup; protect native/managed C ABI size and offsets with assertions.
 - [ ] Verify meter readings against calibrated test signals and physical audio loopback.
 
 ## Milestone 5 — Production operation
