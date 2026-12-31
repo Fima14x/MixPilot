@@ -31,6 +31,8 @@ public readonly record struct AudioHostSnapshot(
     };
 }
 
+public readonly record struct AudioMeterSnapshot(double Input, double Output, double Mix, double Headphones);
+
 public sealed class NativeAudioEngine : IDisposable
 {
     private IntPtr _handle;
@@ -145,6 +147,30 @@ public sealed class NativeAudioEngine : IDisposable
             s.CaptureOverruns, s.RenderUnderruns);
     }
 
+    public AudioMeterSnapshot GetMeters(uint channel)
+    {
+        if (_handle == IntPtr.Zero)
+            return default;
+
+        Native.mp_engine_get_meters(_handle, channel, out var m);
+        return new AudioMeterSnapshot(
+            ToMeterScale(m.InputPeak),
+            ToMeterScale(m.OutputPeak),
+            ToMeterScale(m.MixPeak),
+            ToMeterScale(m.HeadphonesPeak));
+    }
+
+    private static double ToMeterScale(float peak)
+    {
+        if (!float.IsFinite(peak) || peak <= 0)
+            return 0;
+
+        // Show a useful -60 dBFS to 0 dBFS range. Peaks above full scale
+        // remain at the top of the meter so overloads are visible.
+        var db = 20.0 * Math.Log10(Math.Max(peak, 1.0e-6f));
+        return Math.Clamp((db + 60.0) / 60.0, 0, 1);
+    }
+
     public void Dispose()
     {
         StopPhysicalAudio();
@@ -179,6 +205,12 @@ public sealed class NativeAudioEngine : IDisposable
         }
 
         [StructLayout(LayoutKind.Sequential)]
+        internal struct MeterValuesNative
+        {
+            public float InputPeak, OutputPeak, MixPeak, HeadphonesPeak;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         internal struct AudioHostStatusNative
         {
             public int State, LastError;
@@ -199,6 +231,8 @@ public sealed class NativeAudioEngine : IDisposable
         internal static extern int mp_engine_set_channel(IntPtr engine, uint channel, ref ChannelParams parameters);
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
         internal static extern void mp_engine_set_masters(IntPtr engine, ref MasterParams parameters);
+        [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void mp_engine_get_meters(IntPtr engine, uint channel, out MeterValuesNative meters);
 
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         internal static extern IntPtr mp_audio_host_start_full(

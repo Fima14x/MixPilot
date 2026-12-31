@@ -86,8 +86,22 @@ public sealed class MixerStateStore : IDisposable
 
     private void Subscribe()
     {
-        foreach (var channel in State.Channels) channel.PropertyChanged += (_, _) => OnChanged();
-        State.Masters.PropertyChanged += (_, _) => OnChanged();
+        foreach (var channel in State.Channels)
+        {
+            channel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(ChannelState.InputMeter) or nameof(ChannelState.OutputMeter))
+                    return;
+                OnChanged();
+            };
+        }
+
+        State.Masters.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(MasterState.MixMeter) or nameof(MasterState.HeadphonesMeter))
+                return;
+            OnChanged();
+        };
     }
 
     private void OnChanged()

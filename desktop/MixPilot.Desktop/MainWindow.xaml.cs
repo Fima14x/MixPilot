@@ -13,6 +13,8 @@ public partial class MainWindow : Window
     private readonly RemoteControlServer _remote;
     private readonly NativeAudioEngine _nativeEngine;
     private readonly MixBusTransport _mixBusTransport;
+    private readonly DispatcherTimer _meterTimer;
+    private bool _meterReadFailedLogged;
 
     public MainWindow()
     {
@@ -20,6 +22,9 @@ public partial class MainWindow : Window
         _store = new MixerStateStore(new DispatcherSynchronizationContext(Dispatcher));
         _nativeEngine = new NativeAudioEngine(_store.State);
         _mixBusTransport = new MixBusTransport(_nativeEngine);
+        _meterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _meterTimer.Tick += (_, _) => RefreshMeters();
+        _meterTimer.Start();
         DataContext = _store.State;
         _store.Changed += OnStateChanged;
 
@@ -89,8 +94,41 @@ public partial class MainWindow : Window
         _nativeEngine.Sync(_store.State);
     }
 
+    private void RefreshMeters()
+    {
+        try
+        {
+            var channels = _store.State.Channels;
+            if (!_nativeEngine.GetAudioHostStatus().IsRunning)
+            {
+                foreach (var channel in channels)
+                    channel.UpdateMeters(0, 0);
+                _store.State.Masters.UpdateMeters(0, 0);
+                return;
+            }
+
+            for (var i = 0; i < channels.Count; i++)
+            {
+                var meters = _nativeEngine.GetMeters((uint)i);
+                channels[i].UpdateMeters(meters.Input, meters.Output);
+                if (i == 0)
+                    _store.State.Masters.UpdateMeters(meters.Mix, meters.Headphones);
+            }
+            _meterReadFailedLogged = false;
+        }
+        catch (Exception ex)
+        {
+            if (!_meterReadFailedLogged)
+            {
+                _meterReadFailedLogged = true;
+                AppLog.Error("Read DSP meters", ex);
+            }
+        }
+    }
+
     protected override void OnClosed(EventArgs e)
     {
+        _meterTimer.Stop();
         _store.Changed -= OnStateChanged;
         try { _mixBusTransport.Dispose(); }
         catch (Exception ex) { AppLog.Error("Dispose MIX transport", ex); }
