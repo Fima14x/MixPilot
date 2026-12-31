@@ -513,9 +513,9 @@ public final class MainActivity extends Activity {
                 }
                 newSocket.setKeepAlive(true);
                 newSocket.setTcpNoDelay(true);
-                // The Windows client sends a state heartbeat every five seconds.
-                // A read timeout detects half-open Wi-Fi/TCP sessions instead of
-                // waiting for the operating system's much longer keep-alive timer.
+                // Android sends get_state every five seconds. The Windows
+                // server replies with the current state; a read timeout detects
+                // half-open Wi-Fi/TCP sessions when those replies stop arriving.
                 newSocket.setSoTimeout(15000);
                 BufferedReader reader = new BufferedReader(new InputStreamReader(newSocket.getInputStream(), StandardCharsets.UTF_8));
                 BufferedWriter newWriter = new BufferedWriter(new OutputStreamWriter(newSocket.getOutputStream(), StandardCharsets.UTF_8));
