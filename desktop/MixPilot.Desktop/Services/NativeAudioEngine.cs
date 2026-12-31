@@ -51,6 +51,7 @@ public sealed class NativeAudioEngine : IDisposable
 
     public NativeAudioEngine(MixerState state)
     {
+        ValidateNativeAudioStatusLayout();
         try
         {
             _handle = Native.mp_engine_create(checked((uint)state.Channels.Count), 48000);
@@ -59,6 +60,22 @@ public sealed class NativeAudioEngine : IDisposable
         catch (DllNotFoundException ex) { AppLog.Error("Native DSP DLL not found", ex); }
         catch (BadImageFormatException ex) { AppLog.Error("Native DSP DLL architecture mismatch", ex); }
         catch (EntryPointNotFoundException ex) { AppLog.Error("Native DSP API mismatch", ex); }
+    }
+
+    private static void ValidateNativeAudioStatusLayout()
+    {
+        var type = typeof(Native.AudioHostStatusNative);
+        var size = Marshal.SizeOf<Native.AudioHostStatusNative>();
+        if (size != 112 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorGame)).ToInt32() != 88 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorChat)).ToInt32() != 92 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorMedia)).ToInt32() != 96 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorAux1)).ToInt32() != 100 ||
+            Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorAux2)).ToInt32() != 104)
+        {
+            throw new TypeLoadException(
+                $"MixPilot native audio status ABI mismatch (managed size {size}, expected 112 bytes).");
+        }
     }
 
     public void Sync(MixerState state)
