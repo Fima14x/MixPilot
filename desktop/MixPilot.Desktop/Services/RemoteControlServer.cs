@@ -20,6 +20,12 @@ public sealed class RemoteControlServer : IAsyncDisposable
     private readonly ConcurrentDictionary<Guid, ClientSession> _clients = new();
     private int _activeConnectionCount;
     private int _authenticatedClientCount;
+    private readonly object _authenticationFailureGate = new();
+    private readonly Dictionary<IPAddress, AuthenticationFailureState> _authenticationFailures = new();
+    private static readonly TimeSpan AuthenticationFailureWindow = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan AuthenticationBlockDuration = TimeSpan.FromMinutes(5);
+    private const int MaxAuthenticationFailures = 5;
+    private const int MaxTrackedAuthenticationAddresses = 1024;
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private Task? _acceptTask;
 
@@ -72,9 +78,20 @@ public sealed class RemoteControlServer : IAsyncDisposable
     {
         var id = Guid.NewGuid();
         var authenticated = false;
+        var remoteAddress = (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address.MapToIPv6();
         try
         {
             await using var session = new ClientSession(tcp);
+            if (IsAuthenticationRateLimited(remoteAddress, out var retryAfter))
+            {
+                await session.SendAsync(new
+                {
+                    type = "auth_error",
+                    message = $"Too many failed pairing attempts. Try again in {Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))} seconds."
+                }, _jsonOptions);
+                return;
+            }
+
             using var authTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             authTimeout.CancelAfter(TimeSpan.FromSeconds(10));
             var firstLine = await session.ReadLineAsync(authTimeout.Token);
@@ -87,10 +104,13 @@ public sealed class RemoteControlServer : IAsyncDisposable
                 if (type != "auth" || !CryptographicOperations.FixedTimeEquals(
                     Encoding.UTF8.GetBytes(code), Encoding.UTF8.GetBytes(PairCode)))
                 {
+                    RecordAuthenticationFailure(remoteAddress);
                     await session.SendAsync(new { type = "auth_error", message = "Неверный код подключения" }, _jsonOptions);
                     return;
                 }
             }
+
+            ClearAuthenticationFailures(remoteAddress);
 
             if (!TryReserveAuthenticatedClient())
             {
@@ -120,7 +140,10 @@ public sealed class RemoteControlServer : IAsyncDisposable
         catch (SocketException) { }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
-        catch (JsonException) { }
+        catch (JsonException)
+        {
+            RecordAuthenticationFailure(remoteAddress);
+        }
         catch (InvalidOperationException) { }
         catch (Exception ex) { AppLog.Error("Remote TCP client", ex); }
         finally
@@ -132,6 +155,93 @@ public sealed class RemoteControlServer : IAsyncDisposable
             if (wasConnected)
                 ClientCountChanged?.Invoke(_clients.Count);
         }
+    }
+
+    private sealed class AuthenticationFailureState
+    {
+        public DateTimeOffset WindowStartedAt { get; set; }
+        public DateTimeOffset BlockedUntil { get; set; }
+        public int FailureCount { get; set; }
+    }
+
+    private bool IsAuthenticationRateLimited(IPAddress? address, out TimeSpan retryAfter)
+    {
+        retryAfter = TimeSpan.Zero;
+        if (address is null)
+            return false;
+
+        lock (_authenticationFailureGate)
+        {
+            if (!_authenticationFailures.TryGetValue(address, out var state))
+                return false;
+
+            var now = DateTimeOffset.UtcNow;
+            if (state.BlockedUntil > now)
+            {
+                retryAfter = state.BlockedUntil - now;
+                return true;
+            }
+
+            if (now - state.WindowStartedAt >= AuthenticationFailureWindow)
+                _authenticationFailures.Remove(address);
+
+            return false;
+        }
+    }
+
+    private void RecordAuthenticationFailure(IPAddress? address)
+    {
+        if (address is null)
+            return;
+
+        lock (_authenticationFailureGate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (!_authenticationFailures.TryGetValue(address, out var state))
+            {
+                if (_authenticationFailures.Count >= MaxTrackedAuthenticationAddresses)
+                {
+                    foreach (var stale in _authenticationFailures
+                        .Where(pair => pair.Value.BlockedUntil <= now &&
+                            now - pair.Value.WindowStartedAt >= AuthenticationFailureWindow)
+                        .Select(pair => pair.Key)
+                        .ToArray())
+                    {
+                        _authenticationFailures.Remove(stale);
+                    }
+                }
+
+                // Do not grow the address table without bound under a LAN scan.
+                if (_authenticationFailures.Count >= MaxTrackedAuthenticationAddresses)
+                    return;
+
+                state = new AuthenticationFailureState { WindowStartedAt = now };
+                _authenticationFailures[address] = state;
+            }
+            else if (now - state.WindowStartedAt >= AuthenticationFailureWindow &&
+                     state.BlockedUntil <= now)
+            {
+                state.WindowStartedAt = now;
+                state.FailureCount = 0;
+            }
+
+            state.FailureCount++;
+            if (state.FailureCount >= MaxAuthenticationFailures)
+            {
+                state.BlockedUntil = now + AuthenticationBlockDuration;
+                state.FailureCount = 0;
+                state.WindowStartedAt = state.BlockedUntil;
+            }
+        }
+    }
+
+    private void ClearAuthenticationFailures(IPAddress? address)
+    {
+        if (address is null)
+            return;
+
+        lock (_authenticationFailureGate)
+            _authenticationFailures.Remove(address);
     }
 
     private bool TryReserveAuthenticatedClient()
