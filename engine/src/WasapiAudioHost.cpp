@@ -45,6 +45,7 @@ struct MP_AudioHost {
     std::atomic<uint32_t> capture_fifo_frames{0};
     std::atomic<int32_t> capture_drift_ppm{0};
     std::atomic<uint32_t> loopback_active_mask{0};
+    std::array<std::atomic<int32_t>, kVirtualRenderChannels> loopback_errors{};
     mixpilot::SpscStereoFrameRing<kMixBusFifoFrames> mix_bus_fifo;
     std::atomic<bool> mix_bus_reader_attached{false};
     std::atomic<bool> stop_requested{false};
@@ -225,6 +226,7 @@ void runAudioHost(
     // Open loopback capture clients on the five MixPilot render endpoints.
     // WASAPI captures the audio each application sends to its selected endpoint.
     for (uint32_t channel = 0; channel < micChannel; ++channel) {
+        host->loopback_errors[channel].store(0, std::memory_order_relaxed);
         if (loopbackIds[channel].empty())
             continue;
 
@@ -232,6 +234,9 @@ void runAudioHost(
         ComPtr<IMMDevice> loopbackDevice;
         sourceEvents[channel].reset(CreateEventW(nullptr, FALSE, FALSE, nullptr));
         if (!sourceEvents[channel]) {
+            loopbackHr = HRESULT_FROM_WIN32(GetLastError());
+            host->loopback_errors[channel].store(
+                static_cast<int32_t>(loopbackHr), std::memory_order_relaxed);
             continue;
         }
 
@@ -245,6 +250,8 @@ void runAudioHost(
         }
 
         if (FAILED(loopbackHr)) {
+            host->loopback_errors[channel].store(
+                static_cast<int32_t>(loopbackHr), std::memory_order_relaxed);
             sourceClients[channel].Reset();
             sourceAudio[channel].Reset();
             sourceEvents[channel].reset();
@@ -268,10 +275,13 @@ void runAudioHost(
 
         const HRESULT loopbackHr = sourceAudio[channel]->Start();
         if (SUCCEEDED(loopbackHr)) {
+            host->loopback_errors[channel].store(0, std::memory_order_relaxed);
             sourceStarted[channel] = true;
             sourceActive[channel] = true;
             loopbackMask |= (1u << channel);
         } else {
+            host->loopback_errors[channel].store(
+                static_cast<int32_t>(loopbackHr), std::memory_order_relaxed);
             sourceClients[channel].Reset();
             sourceAudio[channel].Reset();
             sourceEvents[channel].reset();
@@ -370,6 +380,8 @@ void runAudioHost(
             sourceStarted[channel] = false;
             sourceClients[channel].Reset();
             sourceAudio[channel].Reset();
+            host->loopback_errors[channel].store(
+                static_cast<int32_t>(error), std::memory_order_relaxed);
             // Keep the event handle alive while it remains in the immutable wait set.
             // A virtual endpoint invalidated mid-stream must be reopened; leaving this
             // route permanently inactive makes a channel silently disappear until the
@@ -736,6 +748,11 @@ void MP_CALL mp_audio_host_get_status(const MP_AudioHost* host, MP_AudioHostStat
     status->rendered_frames = host->rendered_frames.load(std::memory_order_relaxed);
     status->capture_overruns = host->capture_overruns.load(std::memory_order_relaxed);
     status->render_underruns = host->render_underruns.load(std::memory_order_relaxed);
+    status->loopback_error_game = host->loopback_errors[0].load(std::memory_order_relaxed);
+    status->loopback_error_chat = host->loopback_errors[1].load(std::memory_order_relaxed);
+    status->loopback_error_media = host->loopback_errors[2].load(std::memory_order_relaxed);
+    status->loopback_error_aux1 = host->loopback_errors[3].load(std::memory_order_relaxed);
+    status->loopback_error_aux2 = host->loopback_errors[4].load(std::memory_order_relaxed);
 }
 
 } // extern "C"
