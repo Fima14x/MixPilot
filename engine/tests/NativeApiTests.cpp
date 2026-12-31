@@ -15,6 +15,16 @@ static_assert(offsetof(MP_AudioHostStatus, mix_bus_dropped_frames) == 40,
     "C ABI: 64-bit MIX drop counter must be naturally aligned");
 static_assert(offsetof(MP_AudioHostStatus, captured_frames) == 48,
     "C ABI: 64-bit audio counters must begin at offset 48");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_game) == 88,
+    "C ABI: per-route HRESULTs are appended after the existing status fields");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_chat) == 92,
+    "C ABI: CHAT HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_media) == 96,
+    "C ABI: MEDIA HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux1) == 100,
+    "C ABI: AUX 1 HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux2) == 104,
+    "C ABI: AUX 2 HRESULT offset");
 
 namespace {
 void require(bool condition, const char* message) {
