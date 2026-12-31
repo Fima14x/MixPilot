@@ -126,8 +126,11 @@
             </Grid>
         </Border>
         <DockPanel Grid.Row="3">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Content="OPEN LOGS" Click="OpenLogsFolder" FontSize="10" Padding="7,3" Margin="4,0,10,0" />
+                <TextBlock Text="MixPilot 0.3.0-dev" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+            </StackPanel>
             <TextBlock Text="Physical MIC → DSP → HEADPHONES · ACX driver builds in CI; endpoint runtime validation pending" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
-            <TextBlock DockPanel.Dock="Right" Text="MixPilot 0.3.0-dev" FontSize="11" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" />
         </DockPanel>
     </Grid>
 </Window>

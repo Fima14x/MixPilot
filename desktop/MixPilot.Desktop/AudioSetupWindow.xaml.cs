@@ -13,6 +13,7 @@ public partial class AudioSetupWindow : Window
     private readonly NativeAudioEngine _engine;
     private readonly MixBusTransport _mixBusTransport;
     private readonly DispatcherTimer _statusTimer;
+    private int? _lastLoggedAudioError;
 
     public AudioSetupWindow(
         MixerState state, MixerStateStore store, NativeAudioEngine engine, MixBusTransport mixBusTransport)
@@ -163,6 +164,9 @@ public partial class AudioSetupWindow : Window
         StartButton.IsEnabled = !hostActive;
         StopButton.IsEnabled = hostActive;
 
+        if (status.State != 3)
+            _lastLoggedAudioError = null;
+
         if (status.State == 0)
         {
             StatusText.Text = "WASAPI host is starting and opening the selected devices…";
@@ -175,6 +179,11 @@ public partial class AudioSetupWindow : Window
         }
         else if (status.State == 3)
         {
+            if (_lastLoggedAudioError != status.LastError)
+            {
+                _lastLoggedAudioError = status.LastError;
+                AppLog.Error("WASAPI host", $"The audio worker stopped with HRESULT 0x{unchecked((uint)status.LastError):X8}.");
+            }
             StatusText.Text = $"WASAPI failed: HRESULT 0x{unchecked((uint)status.LastError):X8}. Check privacy access and device availability, then refresh/retry.";
             DiagnosticsText.Text = "No automatic device switching is performed yet.";
         }

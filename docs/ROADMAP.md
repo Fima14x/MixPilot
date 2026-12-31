@@ -21,7 +21,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Make local Windows build fail closed when either the app executable or native audio DLL is missing.
 - [x] Add persistent startup, audio-host, transport and settings diagnostics under `%LocalAppData%\MixPilot\logs\`.
 - [x] Bound unauthenticated LAN client concurrency and reject oversized JSON command lines.
-- [x] Run Android build workflow for pull requests that touch the Android client.
+- [x] Configure Android build workflow to run for pull requests that touch the Android client.
 
 ## Milestone 1 — Windows endpoint catalog
 

@@ -123,7 +123,17 @@ public sealed class MixerStateStore : IDisposable
         }
     }
 
-    public string ToJson() => JsonSerializer.Serialize(State, _jsonOptions);
+    public string ToJson()
+    {
+        // Remote clients request snapshots from worker threads. Serialize the
+        // mutable WPF-bound state on its owning UI context to avoid races with sliders.
+        if (_uiContext is null || ReferenceEquals(SynchronizationContext.Current, _uiContext))
+            return JsonSerializer.Serialize(State, _jsonOptions);
+
+        string? snapshot = null;
+        _uiContext.Send(_ => snapshot = JsonSerializer.Serialize(State, _jsonOptions), null);
+        return snapshot ?? throw new InvalidOperationException("The mixer state snapshot could not be created.");
+    }
 
     public void UpdateChannel(string id, Action<ChannelState> update)
     {

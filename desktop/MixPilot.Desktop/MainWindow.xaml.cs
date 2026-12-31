@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Diagnostics;
+using System.IO;
 using MixPilot.Desktop.Services;
 using MixPilot.Desktop.Models;
 using System.Windows.Threading;
@@ -52,6 +54,25 @@ public partial class MainWindow : Window
         var window = new AudioSetupWindow(_store.State, _store, _nativeEngine, _mixBusTransport) { Owner = this };
         window.ShowDialog();
         EngineStatus.Text = _nativeEngine.Status;
+    }
+
+    private void OpenLogsFolder(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppLog.LogDirectory);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = AppLog.LogDirectory,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Open diagnostics folder", ex);
+            MessageBox.Show(this, $"Could not open the log folder: {ex.Message}",
+                "MixPilot diagnostics", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void OpenChannelSettings(object sender, RoutedEventArgs e)
