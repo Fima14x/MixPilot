@@ -25,6 +25,10 @@ static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux1) == 100,
     "C ABI: AUX 1 HRESULT offset");
 static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux2) == 104,
     "C ABI: AUX 2 HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, render_underruns) == 80,
+    "C ABI: existing audio counter offset must remain unchanged");
+static_assert(sizeof(MP_AudioHostStatus) == 112,
+    "C ABI: native and managed audio status structures must have identical size");
 
 namespace {
 void require(bool condition, const char* message) {
@@ -42,6 +46,12 @@ int main() {
     MP_AudioHostStatus noHostStatus{};
     mp_audio_host_get_status(nullptr, &noHostStatus);
     require(noHostStatus.state == 3, "missing WASAPI host reports unavailable state");
+    require(noHostStatus.loopback_error_game == 0 &&
+            noHostStatus.loopback_error_chat == 0 &&
+            noHostStatus.loopback_error_media == 0 &&
+            noHostStatus.loopback_error_aux1 == 0 &&
+            noHostStatus.loopback_error_aux2 == 0,
+            "missing WASAPI host zero-initializes all per-route diagnostics");
     require(mp_audio_host_start(nullptr, nullptr, nullptr) == nullptr,
             "WASAPI host rejects a null engine");
     require(mp_audio_host_start_full(nullptr, nullptr, nullptr, nullptr, nullptr,
