@@ -619,9 +619,26 @@ public final class MainActivity extends Activity {
 
     private void sendCommand(JSONObject command) {
         if (!connected) return;
+
+        // Bind queued writes to the exact socket session that was connected when
+        // the command was issued. A delayed write from an old session must never
+        // leak into a newly reconnected session.
+        final BufferedWriter target;
+        synchronized (this) {
+            target = writer;
+        }
+        if (target == null) return;
+
         sendIo.execute(() -> {
-            try { sendRaw(command); }
-            catch (Exception ex) {
+            try {
+                sendRaw(target, command);
+            } catch (Exception ex) {
+                boolean stillCurrent;
+                synchronized (this) {
+                    stillCurrent = writer == target;
+                }
+                if (!stillCurrent) return;
+
                 closeSocket();
                 runOnUiThread(() -> {
                     if (!manualDisconnect)
@@ -635,10 +652,15 @@ public final class MainActivity extends Activity {
         BufferedWriter current;
         synchronized (this) { current = writer; }
         if (current == null) throw new IOException("Not connected");
-        synchronized (current) {
-            current.write(command.toString());
-            current.newLine();
-            current.flush();
+        sendRaw(current, command);
+    }
+
+    private void sendRaw(BufferedWriter target, JSONObject command) throws IOException {
+        if (target == null) throw new IOException("Not connected");
+        synchronized (target) {
+            target.write(command.toString());
+            target.newLine();
+            target.flush();
         }
     }
 
