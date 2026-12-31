@@ -30,7 +30,7 @@ For the Android remote, install JDK 17+, Android SDK Platform 36 and Gradle 9.3.
 ## Current limitations — important
 
 This is still an engineering build, not a validated release. The source now contains:
-- A shared-mode WASAPI host that captures a physical microphone and up to five virtual-endpoint loopback sources, processes six strips through the C++ DSP, and renders HEADPHONES BUS to a selected physical output.
+- A shared-mode WASAPI host that captures a physical microphone into MIC and up to five virtual-endpoint loopback sources into GAME/CHAT/MEDIA/AUX 1/AUX 2 in fixed channel order, processes all six strips through the C++ DSP, and renders HEADPHONES BUS to the selected physical output.
 - An ACX 1.1/KMDF driver source with five render circuits and a real MixPilot MIX capture circuit.
 - A bounded kernel SPSC packet ring, a versioned WDF IOCTL producer, and a desktop background worker that transfers MIX BUS frames to the capture endpoint.
 - Native Android and WPF control surfaces; phone/network connectivity is not part of the audio path.
@@ -39,7 +39,7 @@ The ACX driver has now completed its first successful x64 WDK build: CI produced
 
 ## CI status — 2026-12-31
 
-Previous verified code head: `29d9cf307410e3d9aac64c7320a803e5a28af2ee` (`feature/windows-cloud-build`), PR #1. Subsequent feature-branch source changes are documented in `docs/AI_HANDOFF.md`; fresh CI results for those newer commits are still pending.
+Latest verified feature-branch checks: Windows run 52959023720, portable C++ tests run 52959023832 (3/3 passed), ACX driver build run 52959023762, and Android APK run 52959023756. WPF endpoint routing is now bound by stable channel IDs and the build passed. Artifacts: Windows 18328035451, ACX 18327791756, Android 18327596203. See `docs/AI_HANDOFF.md` for exact run links. These results validate builds and tests only; they do not prove physical audio/driver runtime behaviour.
 
 - Windows x64 WPF/native package build: [run 52944299640](https://github.com/Fima14x/MixPilot/actions/runs/52944299640), successful. Artifact `18321460796`; extracted and inspected directly: root contains `MixPilot.exe`, `MixPilot.dll`, `MixPilotNative.dll` and `README-FIRST-RUN.txt`; no nested ZIP. All three binaries are AMD64/x64 PE files.
   - EXE SHA256: `a6364b96b192053b9efe9fbc3d944263634088e1aaab0600aa5056d8fca5fbf6`
