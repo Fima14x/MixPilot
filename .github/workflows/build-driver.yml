@@ -37,13 +37,16 @@ jobs:
         shell: pwsh
         run: |
           $wdk = ".\driver\acx\packages\Microsoft.Windows.WDK.x64.10.0.28000.3231"
-          $acxHeader = Join-Path $wdk "build\native\include\acx\km\1.1\acx.h"
-          if (-not (Test-Path $wdk)) { throw "WDK NuGet package was not restored: $wdk" }
-          if (-not (Test-Path $acxHeader)) {
-            Get-ChildItem -Path $wdk -Recurse -Filter acx.h | Select-Object -First 10 FullName
+          # WDK NuGet lays headers under Include\<SDK version>\km; do not
+          # hard-code the internal Windows SDK version folder.
+          $acxHeader = Get-ChildItem -Path $wdk -Recurse -File -Filter acx.h |
+            Where-Object { $_.FullName -match "[\\\\/]acx[\\\\/]km[\\\\/]1\\.1[\\\\/]acx\\.h$" } |
+            Select-Object -First 1
+          if (-not $acxHeader) {
+            Get-ChildItem -Path $wdk -Recurse -File -Filter acx.h | Select-Object -First 20 -ExpandProperty FullName
             throw "ACX 1.1 headers are missing from the restored WDK package."
           }
-          Write-Host "WDK NuGet package and ACX headers found."
+          Write-Host "Found ACX 1.1 header: $($acxHeader.FullName)"
 
       - name: Build unsigned ACX driver package
         shell: pwsh
