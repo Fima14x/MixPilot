@@ -46,9 +46,12 @@ Each strip has independent MIX and HEADPHONES sends. The two stereo buses have s
 - Three-band EQ (low shelf, mid bell and high shelf).
 - Noise gate with attack/release envelope smoothing.
 - Compressor with envelope detection and ratio/threshold.
-- Basic peak limiter (hard ceiling; not a look-ahead true-peak limiter).
+- Per-channel peak limiter (hard sample ceiling; not a look-ahead true-peak limiter).
+- Independent post-sum sample-peak safety limiters on MIX and HEADPHONES, set to -1 dBFS with immediate attack and an 80 ms smoothed release. These protect the bus sums when multiple valid channel signals add together; they are not look-ahead true-peak limiters.
 - Channel and bus peak meters.
 - 5 ms audio-thread smoothing for faders, sends, pan, channel mute/enable/solo and bus masters to avoid abrupt gain steps/clicks; this is implemented without callback allocations or mutexes.
+
+The six-input index contract is defined in `engine/include/AudioRouting.h`: GAME=0, CHAT=1, MEDIA=2, AUX 1=3, AUX 2=4 and physical MIC=5. The same contract supplies the five expected virtual endpoint names and is used by the WASAPI host; a portable test locks down the index/name order. The desktop setup window passes the five endpoint IDs in that order. This is source-level routing, not proof that the endpoints work after driver installation.
 
 The DSP engine processes caller-supplied planar float32 buffers. The event-driven WASAPI worker captures physical MIC plus up to five optional endpoint loopback sources and renders HEADPHONES BUS on a live Windows audio path. The ACX source now includes five render circuits and the MIX capture circuit. MIX BUS travels from the native FIFO through the WPF background worker and a buffered IOCTL into a nonpaged kernel ring, which the ACX capture packet callback drains. The kernel/user transport and driver callbacks are implemented in source, and the WDK x64 build now completes. CI produced a 54,272-byte AMD64 `MixPilotAcx.sys`; the package contains INF and CAT and passed the WDK Signability test. The package is unsigned and has not been installed or runtime-tested. Dedicated MIC denoising/noise suppression is not yet implemented.
 
@@ -74,8 +77,15 @@ The audio callback must not allocate, log synchronously, access disk, perform ne
 
 ## Current status
 
-Implemented in source: WPF/Android control foundations, TCP state synchronization, settings persistence, C++ DSP core/C ABI/tests, click-free DSP control ramps, native Core Audio endpoint catalog, event-driven WASAPI physical MIC→DSP→HEADPHONES path, optional five-source loopback capture, adaptive FIFO clock correction, MMCSS scheduling, bounded SPSC MIX FIFO, native FIFO read API, five ACX render circuits, ACX MIX capture circuit, sequential WDF packet IOCTL and desktop background MIX transport.
+Implemented in source: WPF/Android control foundations, TCP state synchronization, settings persistence, C++ DSP core/C ABI/tests, click-free DSP control ramps, explicit six-channel audio routing contract and portable mapping test, independent post-sum -1 dBFS sample-peak safety guards for MIX and HEADPHONES, native Core Audio endpoint catalog, event-driven WASAPI physical MIC→DSP→HEADPHONES path, optional five-source loopback capture, adaptive FIFO clock correction, MMCSS scheduling, bounded SPSC MIX FIFO, native FIFO read API, five ACX render circuits, ACX MIX capture circuit, sequential WDF packet IOCTL and desktop background MIX transport. The WPF audio setup screen now reports each virtual source as ACTIVE, INACTIVE or NOT FOUND.
 
 Verified in CI: successful WDK/ACX x64 build and packaging of `MixPilotAcx.sys`, INF and CAT; successful Windows user-mode WPF publish; successful portable C++ engine/API tests. Not yet verified: driver package installation, all six Windows endpoint enumerations, real applications selecting virtual render endpoints, WASAPI loopback data from those endpoints, MIX capture playback/recording, end-to-end latency and clock drift under long runs, device-loss recovery, and clean install/repair/uninstall. CI run: [ACX build](https://github.com/Fima14x/MixPilot/actions/runs/52934125206). All five VM helper PowerShell scripts passed AST parsing on Windows. The artifact includes VM-only test-sign/install/verify/remove helpers and a SHA256 manifest. SYS SHA256: `443bb024193137d449ee902653009ed345c849b01172950a0744c73036228719`. The driver package is unsigned; endpoint enumeration, real audio and production signing are outstanding. Dedicated MIC denoising/noise suppression is also outstanding.
 
 A successful desktop EXE build alone is not a functional system mixer.
+
+
+## Latest feature-branch work — 2026-12-31
+
+The feature branch now has an explicit compile-time channel/endpoint contract and a portable CTest target for its indices and names. The mixer also applies separate post-sum sample-peak guards to MIX and HEADPHONES; each attacks immediately at -1 dBFS and releases over 80 ms. A failed DSP block is zeroed on both buses before output/driver transport. The audio setup diagnostics report the active state of every virtual source.
+
+These are source changes only. They have not yet been confirmed by a fresh Actions run or real Windows audio/driver tests. Existing CI records above refer to an earlier code head. Optional loopback streams still deactivate individually after an endpoint loss and do not yet reconnect independently.
