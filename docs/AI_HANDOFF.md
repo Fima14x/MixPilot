@@ -2,52 +2,55 @@
 
 > Implementation history and current verified status — 2026-12-31. The newest status section takes precedence over earlier snapshots below.
 
-## Current verified status — 2026-12-31, latest code head `a1b23e6`
+## Current verified status — 2026-12-31, latest code head `622a6b4`
 
 Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1 to `main`.
 
 ### Latest hardening and functional UI changes
 
 - Local Windows build fails closed if either `MixPilot.exe` or `MixPilotNative.dll` is missing from publish output.
-- Added daily rotating diagnostics under `%LocalAppData%\MixPilot\logs\`, application-level exception handlers and an **OPEN LOGS** button in the WPF window.
+- Windows Actions artifact now uploads the publish folder directly. It extracts once; top-level files include EXE, managed DLL, native DLL and `README-FIRST-RUN.txt`.
+- Added daily rotating diagnostics under `%LocalAppData%\MixPilot\logs\`, application-level exception handlers and an **OPEN LOGS** button in WPF.
 - Improved error visibility for native DLL loading, audio device enumeration, WASAPI start/stop/status and MIX driver transport failures.
 - Remote TCP server limits total sockets to 12 and authenticated clients to 4, reads bounded 16 KiB protocol lines, and returns `get_state` only to the requesting phone.
-- Remote mixer snapshots serialize on the WPF UI context. Broadcast sends are non-queued: if a slow client's send lock is busy, an intermediate snapshot is skipped; Android's periodic heartbeat requests the latest state.
-- Android retries dropped TCP sessions with bounded 1/2/4/5-second backoff, supports cancel/disconnect while connecting, and requests a fresh state every five seconds.
-- Primary WASAPI mic/output endpoint invalidation now retries the exact saved endpoint IDs with interruptible 250 ms → 5 s backoff. It does not silently change routing to a different default endpoint. Optional loopback sources still deactivate individually if invalidated and need per-source reconnect testing/implementation.
+- Remote mixer snapshots are atomically cached JSON strings refreshed on WPF-owned state changes. Network workers read the immutable cached snapshot; they no longer synchronously invoke the dispatcher, avoiding shutdown deadlocks.
+- Remote broadcasts use a non-blocking send lock: slow clients skip intermediate snapshots rather than building an unbounded send queue. Android requests the latest state every five seconds.
+- Android retries dropped TCP sessions with bounded 1/2/4/5-second backoff, supports cancel/disconnect while connecting, and requests fresh state every five seconds.
+- Primary WASAPI mic/output endpoint invalidation retries the exact saved endpoint IDs with interruptible 250 ms → 5 s backoff. It does not silently change routing to a different default endpoint. Optional loopback sources still deactivate individually if invalidated and need per-source reconnect testing/implementation.
 - Fixed WASAPI optional-source teardown: an event handle already registered in the worker's immutable wait array is no longer closed while the host is waiting on it.
 - Added desktop peak meters for each channel input/output and both master buses. Values are read from the native lock-free meter API at 20 Hz, scaled to a -60..0 dBFS display range, and ignored by settings persistence.
 
-### Verified Actions — all succeeded on code head `a1b23e61e6cb213ec3e77612858ad16703b4a2c4`
+### Verified Actions — all succeeded on code head `622a6b448f74744a4207efa04467563c7cd91383`
 
-- Windows x64 WPF/native package build: [run 52942297061](https://github.com/Fima14x/MixPilot/actions/runs/52942297061).
-- Portable C++ engine/API tests: [run 52942297112](https://github.com/Fima14x/MixPilot/actions/runs/52942297112).
-- ACX/WDK x64 build and PowerShell AST validation: [run 52942297084](https://github.com/Fima14x/MixPilot/actions/runs/52942297084).
-- Android APK build: [run 52942297083](https://github.com/Fima14x/MixPilot/actions/runs/52942297083).
+- Windows x64 WPF/native package build: [run 52943524768](https://github.com/Fima14x/MixPilot/actions/runs/52943524768).
+- Portable C++ engine/API tests: [run 52943524773](https://github.com/Fima14x/MixPilot/actions/runs/52943524773).
+- ACX/WDK x64 build and PowerShell AST validation: [run 52943524757](https://github.com/Fima14x/MixPilot/actions/runs/52943524757).
+- Android APK build: [run 52943524760](https://github.com/Fima14x/MixPilot/actions/runs/52943524760).
 
 ### Verified artifacts
 
 Windows app:
-- Artifact `MixPilot-Windows-x64`, ID `18320671149`; downloaded and inspected.
-- Inner package contains `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll`; all are AMD64/x64 PE files.
+- Artifact `MixPilot-Windows-x64`, ID `18321061306`; downloaded and inspected. Root directly contains 402 runtime files, including `MixPilot.exe`, `MixPilot.dll`, `MixPilotNative.dll` and `README-FIRST-RUN.txt`; no nested ZIP.
+- All three PE binaries are AMD64/x64.
 - SHA256:
-  - `MixPilot.exe`: `0607bb159d3c2213d5cafbce75c3a7fffe490ceb41ac1705fca6227dc1643bac`
-  - `MixPilot.dll`: `9c13b0ca5aa2cbca3b77493a385769e005fbc04d65b3bafcb4520336345e80b2`
-  - `MixPilotNative.dll`: `8de2fdfdd6d0fe8b20183694339fd6966878b88c99624b016abad1dd7a31899a`
+  - `MixPilot.exe`: `ceaeee52ee2c6d42dd974302e76ed890a95e36a580ec46656ea4c82bb7bf1438`
+  - `MixPilot.dll`: `2b81cd19975d70128a3331fb2d2b3cb0044463fe3f27fe24dbff6c008263feaa`
+  - `MixPilotNative.dll`: `9d17114ef63743ba1c890525d70f07efcb8c2707afe85c294d575d69a80c1988`
+- `README-FIRST-RUN.txt` describes extraction, physical audio setup, driver limitations, LAN pairing and log path.
 
 Android:
-- Artifact `MixPilot-Android-APK`, ID `18319114685`; `app-debug.apk`, 860,014 bytes.
-- SHA256: `1428eeebfee8367b7146a200c8beb90657fda3c3b7da3eaa3739916aa7819dab`.
+- Artifact `MixPilot-Android-APK`, ID `18320778243`; `app-debug.apk`, 860,014 bytes.
+- APK contains `AndroidManifest.xml` and DEX classes.
+- SHA256: `e5736b15abff3ce506092fd7f3f4ea57f4441d3a69facf8952a3746477560724`.
 
 ACX driver:
-- Artifact `MixPilot-ACX-x64`, ID `18320336686`; contains SYS, INF, CAT, PDB, README, manifest and four VM-only helpers.
-- Driver SYS is AMD64/x64, 54,272 bytes, SHA256 `B50B21D4C33B99791109B3FA23A7ADEA622CA67D7E562FE0E2BE0110438673E4`.
+- Artifact `MixPilot-ACX-x64`, ID `18320592671`; contains SYS, INF, CAT, PDB, README, manifest and four VM-only helpers.
+- Driver SYS is AMD64/x64, 54,272 bytes, SHA256 `630BEDB0EEE5E75C27E23473902220118E4E4C63837F65E513ADEA61CF5706BA`.
 - All four manifest hashes match exactly:
-  - CAT `4455A4CE473EA38AFACB5AFE771D5549A9A96E6C5ABB17C9EF110875A4EFDEA9`
-  - INF `643426B17D66B455D22C71885F4165554FCCCD6AE88FC0D74CE2A01E8FAC9262`
-  - PDB `102CC2D47902DBA881768E78F960F8E803B7AD0915554D40F1FC9560A4CDA166`
-  - SYS `B50B21D4C33B99791109B3FA23A7ADEA622CA67D7E562FE0E2BE0110438673E4`
-- INF has all six expected endpoint friendly names: GAME, CHAT, MEDIA, AUX 1, AUX 2 and MIX.
+  - CAT `A874DDCC212F22136EACFB89BB4A7B6CB5CF47C06E47CBF3B362D2D3220FC12B`
+  - INF `A8148493AF458A363B105C429A817FEE870DEB1A6DD441709D022F35DE59DABD`
+  - PDB `AB6392C8CB067337706902CDF197FFD2DCAC30CD73BFAB598D9FD81A3E6DA88D`
+  - SYS `630BEDB0EEE5E75C27E23473902220118E4E4C63837F65E513ADEA61CF5706BA`
 - The package is unsigned and has not been installed. WDK build and signability are not runtime validation.
 
 ### VM test helpers
@@ -60,7 +63,7 @@ ACX driver:
 
 ### Important validation boundary / next tasks
 
-The latest code builds and packages on all four CI workflows, but no MixPilot ACX driver has yet been installed on any Windows machine. No endpoint enumeration, real render loopback, OBS/Discord MIX capture, latency, clock-drift or device-recovery runtime tests have been performed. The Android app has not yet been paired on a physical phone.
+The latest code builds and packages on all four CI workflows, and the three artifacts were downloaded and inspected. No MixPilot ACX driver has yet been installed on any Windows machine. No endpoint enumeration, real render loopback, OBS/Discord MIX capture, latency, clock-drift or device-recovery runtime tests have been performed. The Android app has not yet been paired on a physical phone.
 
 Next steps:
 1. Use a disposable Windows 11 VM to run the signing/install/endpoint-enumeration helpers from the latest ACX artifact, then capture the install report and SetupAPI tail.
