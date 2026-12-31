@@ -38,6 +38,12 @@ typedef struct MP_AudioHostStatus {
     uint64_t rendered_frames;
     uint64_t capture_overruns;
     uint64_t render_underruns;
+    /* Per-route HRESULTs; appended to preserve existing C ABI field offsets. */
+    int32_t loopback_error_game;
+    int32_t loopback_error_chat;
+    int32_t loopback_error_media;
+    int32_t loopback_error_aux1;
+    int32_t loopback_error_aux2;
 } MP_AudioHostStatus;
 
 typedef struct MP_AudioDeviceInfo {
