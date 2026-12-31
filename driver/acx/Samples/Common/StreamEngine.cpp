@@ -897,44 +897,32 @@ PAGED_CODE_SEG
 NTSTATUS
 CCaptureStreamEngine::PrepareHardware()
 {
-    NTSTATUS                status = STATUS_SUCCESS;
-    PWAVEFORMATEXTENSIBLE   pwfext = NULL;
-
     PAGED_CODE();
 
-    status = CStreamEngine::PrepareHardware();
+    const NTSTATUS status = CStreamEngine::PrepareHardware();
     if (!NT_SUCCESS(status))
-    {
-        goto exit;
-    }
+        return status;
 
-    (void)ReadRegistrySettings();
+    auto* wave = static_cast<PWAVEFORMATEXTENSIBLE>(
+        AcxDataFormatGetWaveFormatExtensible(m_StreamFormat));
+    if (wave == nullptr)
+        return STATUS_NO_MATCH;
 
-    pwfext = (PWAVEFORMATEXTENSIBLE)AcxDataFormatGetWaveFormatExtensible(m_StreamFormat);
-    if (pwfext == NULL)
-    {
-        // Cannot initialize reader or generator with a format that's not understood
-        status = STATUS_NO_MATCH;
-        ASSERT(FALSE);
-        goto exit;
-    }
+    // This stream is backed exclusively by the live MIX BUS ring. Do not
+    // initialize the inherited sample WAV reader or tone generator: neither
+    // belongs in the user-facing MixPilot MIX recording endpoint.
+    const auto& format = wave->Format;
+    const bool validPcm =
+        format.wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
+        format.nChannels == 2 &&
+        format.nSamplesPerSec == 48000 &&
+        format.wBitsPerSample == 16 &&
+        format.nBlockAlign == sizeof(SHORT) * 2 &&
+        wave->Samples.wValidBitsPerSample == 16 &&
+        wave->dwChannelMask == KSAUDIO_SPEAKER_STEREO &&
+        IsEqualGUID(wave->SubFormat, KSDATAFORMAT_SUBTYPE_PCM);
 
-    if (m_EnableWaveCapture)
-    {
-        status = m_WaveReader.Init(pwfext, &m_HostCaptureFileName);
-        if (!NT_SUCCESS(status))
-        {
-            m_EnableWaveCapture = FALSE;
-        }
-    }
-
-    if (!m_EnableWaveCapture)
-    {
-        status = m_ToneGenerator.Init(m_ToneFrequency, pwfext);
-    }
-
-exit:
-    return status;
+    return validPcm ? STATUS_SUCCESS : STATUS_NO_MATCH;
 }
 
 _Use_decl_annotations_
