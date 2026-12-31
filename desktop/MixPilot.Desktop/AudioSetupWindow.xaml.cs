@@ -236,7 +236,10 @@ public partial class AudioSetupWindow : Window
             var micState = string.IsNullOrWhiteSpace(_state.CaptureDeviceId)
                 ? "MIC: NOT CONFIGURED"
                 : "MIC: CONNECTED";
-            DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · input FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · MIX FIFO {status.MixBusFifoFrames:N0} frames · FIFO drops {status.MixBusDroppedFrames:N0} · driver: {_mixBusTransport.Status} · input overruns {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0}.{Environment.NewLine}{micState} · {routeSummary}.";
+            var routeHint = activeLoopbacks == VirtualRenderRoutes.Length
+                ? "All virtual sources are active."
+                : "After installing or reconnecting the virtual driver, press STOP then START AUDIO to reload endpoints.";
+            DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · input FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · MIX FIFO {status.MixBusFifoFrames:N0} frames · FIFO drops {status.MixBusDroppedFrames:N0} · driver: {_mixBusTransport.Status} · input overruns {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0}.{Environment.NewLine}{micState} · {routeSummary}.{Environment.NewLine}{routeHint}";
         }
         else if (status.State == 4)
         {
