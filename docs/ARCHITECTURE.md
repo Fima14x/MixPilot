@@ -67,7 +67,7 @@ The WPF service layer has a P/Invoke wrapper in `WindowsAudioDevices.cs`. `Audio
 
 ## Remote protocol
 
-The Windows application listens on TCP port `8766` on the local network. The Android app sends newline-delimited JSON commands. The first message authenticates with the six-digit session code displayed by the Windows application. Supported commands include `set_channel`, `set_master` and `set_effect`. State updates are broadcast to connected clients.
+The Windows application listens on TCP port `8766` on the local network. The Android app sends newline-delimited JSON commands. The first message authenticates with the six-digit session code displayed by the Windows application. Supported commands include `set_channel`, `set_master` and `set_effect`. Android also sends `get_state` every five seconds; Windows replies with a state snapshot, which doubles as the liveness heartbeat. The Android socket read timeout is 15 seconds, after which the remote reconnects with bounded backoff. State updates are also broadcast to connected clients.
 
 This development transport is intended only for a trusted private LAN. It is not encrypted and must not be forwarded to the public internet. Encrypted transport, persistent device identities, revocation and stronger pairing are production hardening tasks.
 
