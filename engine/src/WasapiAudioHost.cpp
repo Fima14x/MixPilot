@@ -362,7 +362,7 @@ void runAudioHost(
     bool running = true;
 
     auto drainCapture = [&](uint32_t channel) -> bool {
-        auto deactivateOptionalSource = [&]() {
+        auto restartHostAfterOptionalFailure = [&](HRESULT error) {
             sourceActive[channel] = false;
             loopbackMask &= ~(1u << channel);
             host->loopback_active_mask.store(loopbackMask, std::memory_order_relaxed);
@@ -370,10 +370,11 @@ void runAudioHost(
             sourceStarted[channel] = false;
             sourceClients[channel].Reset();
             sourceAudio[channel].Reset();
-            // The HANDLE is already present in the immutable WaitForMultipleObjects
-            // array. Keep it alive until runAudioHost exits; closing it here would
-            // invalidate the wait set and turn an optional loopback failure into a
-            // fatal host error on the next iteration.
+            // Keep the event handle alive while it remains in the immutable wait set.
+            // A virtual endpoint invalidated mid-stream must be reopened; leaving this
+            // route permanently inactive makes a channel silently disappear until the
+            // user manually stops and restarts the entire audio host.
+            setHostError(host, error);
         };
 
         for (;;) {
@@ -384,8 +385,8 @@ void runAudioHost(
                     setHostError(host, captureHr);
                     return false;
                 }
-                deactivateOptionalSource();
-                return true;
+                restartHostAfterOptionalFailure(captureHr);
+                return false;
             }
             if (packetFrames == 0)
                 return true;
@@ -399,8 +400,8 @@ void runAudioHost(
                     setHostError(host, captureHr);
                     return false;
                 }
-                deactivateOptionalSource();
-                return true;
+                restartHostAfterOptionalFailure(captureHr);
+                return false;
             }
 
             const float* samples = reinterpret_cast<const float*>(packet);
@@ -428,8 +429,8 @@ void runAudioHost(
                     setHostError(host, captureHr);
                     return false;
                 }
-                deactivateOptionalSource();
-                return true;
+                restartHostAfterOptionalFailure(captureHr);
+                return false;
             }
         }
     };
