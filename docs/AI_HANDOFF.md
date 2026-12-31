@@ -2,7 +2,7 @@
 
 > Implementation history and current verified status — 2026-12-31. The newest status section takes precedence over earlier snapshots below.
 
-## Current verified status — 2026-12-31, latest verified code `925350e`
+## Current verified status — 2026-12-31, branch head `b017c91`
 
 Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1.
 
@@ -14,43 +14,41 @@ Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1.
 - `9738f10` — removed duplicated trailing content from `Build-Driver.ps1`.
 - `7960146` — fixed malformed GUID data, removed `constexpr` from WDK `FIELD_OFFSET`, and selected 64-bit MSBuild.
 - `68eb945` — inlined `CCaptureStreamEngine::GetCapturePacket()` and resolved the final driver link error.
-- `287c877` — recorded successful x64 driver/app artifacts in project documentation.
-- `0e71095` / `5bb4f8d` — added VM-only test-signing/install/cleanup helpers and Windows-runner syntax validation.
-- `925350e` — fixed PowerShell variable interpolation in the common test helper; all helper scripts then passed AST parsing on Windows.
+- `287c877` — documented initial successful x64 driver and app artifacts.
+- `0e71095` / `5bb4f8d` — added VM-only test-signing/install/cleanup helpers and PowerShell AST validation.
+- `925350e` — fixed PowerShell variable interpolation in the common test helper.
+- `fb0351a` — added SHA256 manifest generation and test-certificate file cleanup.
+- `8ba4345` — corrected local PowerShell script paths in driver instructions.
+- `b017c91` — refreshed docs with current verification and VM-test boundaries.
 
-### Verified Actions — all succeeded on `925350ea171e4027ae064847b9a623aa66304aba`
+### Verified Actions — all succeeded on `b017c9140d869a663cdd8e3d744e3892e6ba602d`
 
-- Windows x64 WPF/native package build: https://github.com/Fima14x/MixPilot/actions/runs/52933333479
-- Portable C++ engine/API tests: https://github.com/Fima14x/MixPilot/actions/runs/52933333474
-- ACX/WDK x64 build and PowerShell AST validation: https://github.com/Fima14x/MixPilot/actions/runs/52933333445
+- Windows x64 WPF/native package build: https://github.com/Fima14x/MixPilot/actions/runs/52934125273
+- Portable C++ engine/API tests: https://github.com/Fima14x/MixPilot/actions/runs/52934125121
+- ACX/WDK x64 build and PowerShell AST validation: https://github.com/Fima14x/MixPilot/actions/runs/52934125206
 
 ACX driver artifact:
-- `MixPilot-ACX-x64`, artifact ID `18316891557`.
-- Downloaded and inspected: `MixPilotAcx.sys` (54,272 bytes), INF, CAT, PDB, README and all four test helpers.
+- `MixPilot-ACX-x64`, artifact ID `18315889336`.
+- Downloaded and inspected: `MixPilotAcx.sys` (54,272 bytes), INF, CAT, PDB, README, `Manifest.json` and all four test helpers.
 - PE machine type is `0x8664` (AMD64/x64).
-- SYS SHA256: `c7564e453bfd749532f42a52312a5c7c70404a8909894e29b8d7fb403c2478df`.
-- WDK Signability completed. Package remains unsigned.
+- SYS SHA256: `443bb024193137d449ee902653009ed345c849b01172950a0744c73036228719`.
+- Manifest contains SHA256 hashes for SYS, INF, CAT and PDB. WDK Signability completed. Package remains unsigned.
 
 Windows app artifact:
-- `MixPilot-Windows-x64`, artifact ID `18317045587`.
-- Previous inspected package contains `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll`; all were AMD64/x64 PE binaries. Windows build still passes after test-helper changes.
+- `MixPilot-Windows-x64` from run `52934125273`; build workflow succeeded. App package contents were inspected on the preceding successful run and contain `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll` as AMD64/x64 PE binaries.
 
 ### VM test helpers
 
 - `Test-Common.ps1`: administrator check, VM/dedicated-test-host guard, Windows Kits tool lookup, PnP helpers and TESTSIGNING state.
 - `Sign-TestPackage.ps1`: creates/reuses a local code-signing certificate, trusts it in LocalMachine Root/TrustedPublisher, signs and verifies the CAT; optional `-EnableTestSigning`.
-- `Test-Install.ps1`: requires Windows 11 build 22621+, administrator and TESTSIGNING; stages the package, creates `ROOT\MixPilotAudio` using locally installed WDK DevGen, installs with PnPUtil, then checks the root problem code and six AudioEndpoint friendly names.
-- `Test-Remove.ps1`: removes the root device, optionally removes Driver Store package and local certificate, and disables TESTSIGNING last.
+- `Test-Install.ps1`: requires Windows 11 build 22621+, administrator and TESTSIGNING; stages the package, creates `ROOT\MixPilotAudio` using locally installed WDK DevGen, installs with PnPUtil, then checks root problem code and six AudioEndpoint friendly names.
+- `Test-Remove.ps1`: removes the root device, optionally removes Driver Store package and local certificate (including exported `.cer` file), and disables TESTSIGNING last.
 - All five PowerShell scripts passed AST parsing on the Windows runner.
 - DevGen and SignTool are not redistributed. The helpers refuse non-VM physical hosts by default; only use them in a disposable Windows 11 22H2+ VM or a dedicated driver test machine.
 
-### Pending changes at latest branch head
-
-After the successful `925350e` test run, commit `fb0351a` adds SHA256 `Manifest.json` generation to the ACX artifact and cleanup of the exported local certificate file; `8ba4345` corrects PowerShell command paths in the driver README. These commits have not yet been validated by a new Actions run.
-
 ### Important validation boundary
 
-CI has produced a real x64 `.sys` and checked package signability, but no driver has yet been installed on a Windows machine. No virtual endpoint enumeration, real render loopback, OBS/Discord MIX capture, latency, clock-drift or device-recovery runtime tests have been performed. Next step is to run the supplied scripts in a disposable Windows VM, inspect the endpoint report and SetupAPI log if installation fails, then exercise actual audio routing. Never install this unsigned/test driver on the user's daily PC.
+CI produced a real x64 `.sys`, checked package signability, parsed test helpers and generated the package manifest. No driver has yet been installed on a Windows machine. No virtual endpoint enumeration, real render loopback, OBS/Discord MIX capture, latency, clock-drift or device-recovery runtime tests have been performed. Next step is to run the supplied scripts in a disposable Windows VM, inspect the endpoint report and SetupAPI log if installation fails, then exercise actual audio routing. Never install this unsigned/test driver on the user's daily PC.
 ## Current branch work and CI findings
 
 Repository: `Fima14x/MixPilot`; working branch: `feature/windows-cloud-build`; pull request: #1 to `main`.

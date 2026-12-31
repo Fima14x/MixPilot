@@ -57,18 +57,18 @@ disposable Windows 11 22H2+ test VM or a dedicated driver test machine only.
 
 1. Extract the `MixPilot-ACX-x64` artifact into a folder.
 2. In an elevated PowerShell window, run:
-   `.\\Sign-TestPackage.ps1 -EnableTestSigning`
+   `.\Sign-TestPackage.ps1 -EnableTestSigning`
 3. Reboot the VM after the script enables TESTSIGNING. If Windows blocks the
    BCD change because Secure Boot is enabled, change Secure Boot only in the
    disposable VM's settings; do not alter Secure Boot on your daily PC.
 4. After reboot, run:
-   `.\\Test-Install.ps1`
+   `.\Test-Install.ps1`
    The script stages the signed INF, creates `ROOT\MixPilotAudio` using the
    locally installed WDK `DevGen.exe`, and checks all six AudioEndpoint
    friendly names plus the root device problem code. It writes
    `MixPilot-TestInstall.json` and, on error, a SetupAPI log tail.
 5. To remove the test device and restore the VM:
-   `.\\Test-Remove.ps1 -RemoveDriverStorePackage -RemoveTestCertificate -DisableTestSigning`
+   `.\Test-Remove.ps1 -RemoveDriverStorePackage -RemoveTestCertificate -DisableTestSigning`
    Reboot again after TESTSIGNING is disabled.
 
 These scripts deliberately refuse to run on an unrecognized physical machine

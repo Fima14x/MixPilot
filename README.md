@@ -36,16 +36,17 @@ The ACX driver has now completed its first successful x64 WDK build: CI produced
 
 ## CI status — 2026-12-31
 
-Latest verified implementation head: `925350e` (`feature/windows-cloud-build`).
+Latest verified implementation head: `b017c91` (`feature/windows-cloud-build`).
 
 - Windows x64 workflow: successful. The published package contains `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll`; all three are x64 PE files. The ZIP artifact was downloaded and inspected.
 - Portable C++ engine/API tests: successful on the same branch head.
 - ACX/WDK x64 workflow: successful. CI compiled and packaged `MixPilotAcx.sys`, `MixPilotAcx.inf` and `MixPilotAcx.cat`; the WDK Signability test completed.
-- Driver artifact: [MixPilot-ACX-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52933333445), artifact ID `18316891557`. SYS SHA256: `c7564e453bfd749532f42a52312a5c7c70404a8909894e29b8d7fb403c2478df`.
-- Windows app artifact: [MixPilot-Windows-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52933333479), artifact ID `18317045587`.
-- Portable C++ tests: https://github.com/Fima14x/MixPilot/actions/runs/52933333474.
+- Driver artifact: [MixPilot-ACX-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52934125206), artifact ID `18315889336`. SYS SHA256: `443bb024193137d449ee902653009ed345c849b01172950a0744c73036228719`.
+- Windows app artifact: [MixPilot-Windows-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52934125273), artifact ID pending final artifact confirmation.
+- Portable C++ tests: https://github.com/Fima14x/MixPilot/actions/runs/52934125121.
+- The ACX package contains `Manifest.json` with SHA256 entries for SYS/INF/CAT/PDB and the four VM test helper scripts.
 
-The ACX artifact includes VM-only test signing, installation, six-endpoint enumeration and removal helpers. All five PowerShell scripts passed AST parsing on the Windows runner. The driver package is **unsigned and not installed**; successful compilation does not yet verify endpoint enumeration, real loopback audio, MIX recording in OBS/Discord, transport latency or recovery. Test installation must happen in a disposable Windows VM or dedicated test machine, not on a daily-use PC.
+The ACX artifact includes VM-only test signing, installation, six-endpoint enumeration and removal helpers plus a SHA256 manifest. All five PowerShell scripts passed AST parsing on the Windows runner. The driver package is **unsigned and not installed**; successful compilation does not yet verify endpoint enumeration, real loopback audio, MIX recording in OBS/Discord, transport latency or recovery. Test installation must happen in a disposable Windows VM or dedicated test machine, not on a daily-use PC.
 
 VST/VST3 hosting is explicitly outside the current project scope.
 
