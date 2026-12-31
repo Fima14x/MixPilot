@@ -362,6 +362,10 @@ void runAudioHost(
             sourceStarted[channel] = false;
             sourceClients[channel].Reset();
             sourceAudio[channel].Reset();
+            // The HANDLE is already present in the immutable WaitForMultipleObjects
+            // array. Keep it alive until runAudioHost exits; closing it here would
+            // invalidate the wait set and turn an optional loopback failure into a
+            // fatal host error on the next iteration.
         };
 
         for (;;) {
