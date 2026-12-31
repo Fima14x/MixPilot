@@ -37,9 +37,9 @@ public sealed class NativeAudioEngine : IDisposable
 
     public bool IsLoaded => _handle != IntPtr.Zero;
     public bool IsAudioHostActive => GetAudioHostStatus().IsRunning;
-    public string Status => !IsLoaded ? "DSP library not built" :
-        _audioHost == IntPtr.Zero ? "DSP ready · physical WASAPI host stopped · virtual driver not installed" :
-        GetAudioHostStatus().StateText + " · physical MIC → HEADPHONES · virtual driver not installed";
+    public string Status => !IsLoaded ? "DSP library unavailable" :
+        _audioHost == IntPtr.Zero ? "DSP ready · physical WASAPI host stopped" :
+        GetAudioHostStatus().StateText + " · physical MIC → HEADPHONES";
 
     public NativeAudioEngine(MixerState state)
     {
@@ -48,9 +48,9 @@ public sealed class NativeAudioEngine : IDisposable
             _handle = Native.mp_engine_create(checked((uint)state.Channels.Count), 48000);
             if (_handle != IntPtr.Zero) Sync(state);
         }
-        catch (DllNotFoundException) { }
-        catch (BadImageFormatException) { }
-        catch (EntryPointNotFoundException) { }
+        catch (DllNotFoundException ex) { AppLog.Error("Native DSP DLL not found", ex); }
+        catch (BadImageFormatException ex) { AppLog.Error("Native DSP DLL architecture mismatch", ex); }
+        catch (EntryPointNotFoundException ex) { AppLog.Error("Native DSP API mismatch", ex); }
     }
 
     public void Sync(MixerState state)

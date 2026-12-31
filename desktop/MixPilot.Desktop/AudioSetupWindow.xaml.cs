@@ -24,7 +24,15 @@ public partial class AudioSetupWindow : Window
         _mixBusTransport = mixBusTransport;
 
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
-        _statusTimer.Tick += (_, _) => RefreshStatus();
+        _statusTimer.Tick += (_, _) =>
+        {
+            try { RefreshStatus(); }
+            catch (Exception ex)
+            {
+                AppLog.Error("Audio status poll", ex);
+                StatusText.Text = $"Audio status error: {ex.Message}";
+            }
+        };
         Closed += (_, _) => _statusTimer.Stop();
 
         RefreshDevices();
@@ -79,6 +87,7 @@ public partial class AudioSetupWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("Audio device enumeration", ex);
             StatusText.Text = $"Device enumeration failed: {ex.Message}";
         }
     }
@@ -115,6 +124,7 @@ public partial class AudioSetupWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("Start WASAPI audio host", ex);
             StatusText.Text = $"Could not start audio: {ex.Message}";
         }
     }
@@ -130,6 +140,7 @@ public partial class AudioSetupWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("Stop WASAPI audio host", ex);
             StatusText.Text = $"Could not stop audio cleanly: {ex.Message}";
         }
     }

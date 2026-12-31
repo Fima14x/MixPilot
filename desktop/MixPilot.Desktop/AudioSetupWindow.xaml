@@ -54,7 +54,7 @@
         </Border>
 
         <TextBlock Grid.Row="4"
-                   Text="This stage routes the physical MIC channel through DSP to HEADPHONES. Reduce the MIC HEADPHONES SEND before starting when using speakers near the microphone. Virtual GAME/CHAT/MEDIA/AUX devices and the MIX recording endpoint are not yet installed."
+                   Text="Physical MIC is routed through DSP to the selected HEADPHONES output. Virtual GAME/CHAT/MEDIA/AUX playback and MIX recording endpoints require the separate ACX driver package and Windows runtime validation. Use headphones while testing microphone monitoring to avoid feedback."
                    FontSize="11" Foreground="#69717C" TextWrapping="Wrap" />
     </Grid>
 </Window>

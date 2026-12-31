@@ -126,7 +126,7 @@
             </Grid>
         </Border>
         <DockPanel Grid.Row="3">
-            <TextBlock Text="Physical MIC → DSP → HEADPHONES · ACX virtual endpoints and MIX transport awaiting WDK validation" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+            <TextBlock Text="Physical MIC → DSP → HEADPHONES · ACX driver builds in CI; endpoint runtime validation pending" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
             <TextBlock DockPanel.Dock="Right" Text="MixPilot 0.3.0-dev" FontSize="11" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Right" />
         </DockPanel>
     </Grid>

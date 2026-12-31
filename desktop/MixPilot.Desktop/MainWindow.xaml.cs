@@ -38,10 +38,12 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLog.Error("Remote control startup", ex);
             ConnectionStatus.Text = $"Remote control unavailable: {ex.Message}";
         }
 
         EngineStatus.Text = _nativeEngine.Status;
+        AppLog.Info("Main window", "Mixer UI initialized.");
     }
 
 
@@ -69,10 +71,14 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _store.Changed -= OnStateChanged;
-        _mixBusTransport.Dispose();
-        _nativeEngine.Dispose();
-        _remote.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        _store.Dispose();
+        try { _mixBusTransport.Dispose(); }
+        catch (Exception ex) { AppLog.Error("Dispose MIX transport", ex); }
+        try { _nativeEngine.Dispose(); }
+        catch (Exception ex) { AppLog.Error("Dispose native audio engine", ex); }
+        try { _remote.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+        catch (Exception ex) { AppLog.Error("Dispose remote server", ex); }
+        try { _store.Dispose(); }
+        catch (Exception ex) { AppLog.Error("Dispose settings store", ex); }
         base.OnClosed(e);
     }
 }
