@@ -368,8 +368,6 @@ public:
     NTSTATUS
     ReleaseHardware();
 
-    __drv_maxIRQL(PASSIVE_LEVEL)
-    PAGED_CODE_SEG
     virtual
     __drv_maxIRQL(PASSIVE_LEVEL)
     PAGED_CODE_SEG
