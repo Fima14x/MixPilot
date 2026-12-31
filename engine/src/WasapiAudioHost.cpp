@@ -1,5 +1,6 @@
 #include "MixPilotNative.h"
 #include "AdaptiveFifoClock.h"
+#include "AudioRouting.h"
 #include "SpscStereoFrameRing.h"
 
 #include <algorithm>
@@ -16,6 +17,10 @@
 
 constexpr uint32_t kHostSampleRate = 48000;
 constexpr size_t kMixBusFifoFrames = 48000;
+constexpr uint32_t kMixerChannels = static_cast<uint32_t>(mixpilot::kAudioInputChannelCount);
+constexpr uint32_t kVirtualRenderChannels = static_cast<uint32_t>(mixpilot::kVirtualRenderChannelCount);
+constexpr uint32_t kMicChannel = static_cast<uint32_t>(mixpilot::AudioInputChannel::Mic);
+static_assert(kMicChannel + 1 == kMixerChannels);
 
 #if defined(_WIN32)
 #define NOMINMAX
@@ -51,7 +56,6 @@ struct MP_AudioHost {
 
 #if defined(_WIN32)
 namespace {
-constexpr uint32_t kMixerChannels = 6;
 constexpr uint32_t kCaptureFifoFrames = 48000;
 
 class UniqueHandle final {
@@ -152,7 +156,7 @@ void runAudioHost(
     MP_AudioHost* host,
     std::wstring captureId,
     std::wstring renderId,
-    std::array<std::wstring, kMixerChannels - 1> loopbackIds) {
+    std::array<std::wstring, kVirtualRenderChannels> loopbackIds) {
     ComApartment apartment;
     if (FAILED(apartment.result())) {
         setHostError(host, apartment.result());
@@ -181,7 +185,7 @@ void runAudioHost(
     std::array<bool, kMixerChannels> sourceStarted{};
     std::array<bool, kMixerChannels> sourceActive{};
 
-    constexpr uint32_t micChannel = kMixerChannels - 1;
+    constexpr uint32_t micChannel = kMicChannel;
     HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
         IID_PPV_ARGS(&enumerator));
     if (SUCCEEDED(hr))
@@ -553,6 +557,10 @@ void runAudioHost(
                 mixLeft.data(), mixRight.data(), headphonesLeft.data(), headphonesRight.data(),
                 frames);
             if (processed != 1) {
+                // Both buses must be silent if the DSP rejects a block. Never
+                // forward stale/uninitialized MIX samples to the driver.
+                std::fill_n(mixLeft.data(), frames, 0.0F);
+                std::fill_n(mixRight.data(), frames, 0.0F);
                 std::fill_n(headphonesLeft.data(), frames, 0.0F);
                 std::fill_n(headphonesRight.data(), frames, 0.0F);
             }
@@ -618,10 +626,10 @@ MP_AudioHost* MP_CALL mp_audio_host_start_full(
     try {
         const std::wstring captureId = capture_device_id ? capture_device_id : L"";
         const std::wstring renderId = render_device_id ? render_device_id : L"";
-        const std::array<const wchar_t*, 5> requestedIds{
+        const std::array<const wchar_t*, kVirtualRenderChannels> requestedIds{
             game_device_id, chat_device_id, media_device_id, aux1_device_id, aux2_device_id
         };
-        std::array<std::wstring, 5> loopbackIds{};
+        std::array<std::wstring, kVirtualRenderChannels> loopbackIds{};
         for (size_t i = 0; i < loopbackIds.size(); ++i)
             loopbackIds[i] = requestedIds[i] ? requestedIds[i] : L"";
 
