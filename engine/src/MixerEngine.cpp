@@ -237,13 +237,53 @@ void MixerEngine::process(
         ? 0.0F : clamp01(masters_.mix.load(std::memory_order_relaxed));
     const float targetHeadphonesMaster = masters_.headphonesMuted.load(std::memory_order_relaxed)
         ? 0.0F : clamp01(masters_.headphones.load(std::memory_order_relaxed));
+
+    // The per-channel limiter cannot protect a bus from the sum of several
+    // individually valid channels. Add independent sample-peak safety limiters
+    // after the master faders. Attack is immediate; release is smoothed over
+    // 80 ms to avoid pumping and to recover naturally after a transient.
+    constexpr float kBusSafetyCeiling = 0.89125094F; // -1 dBFS
+    const float busReleaseCoefficient = smoothingCoefficient(80.0F, sampleRate);
+    const float busReleaseStep = 1.0F - busReleaseCoefficient;
+
     for (std::size_t frame = 0; frame < frameCount; ++frame) {
         smoothedMixMaster_ += (targetMixMaster - smoothedMixMaster_) * controlStep;
         smoothedHeadphonesMaster_ += (targetHeadphonesMaster - smoothedHeadphonesMaster_) * controlStep;
-        mixLeft[frame] *= smoothedMixMaster_;
-        mixRight[frame] *= smoothedMixMaster_;
-        headphonesLeft[frame] *= smoothedHeadphonesMaster_;
-        headphonesRight[frame] *= smoothedHeadphonesMaster_;
+
+        float mixL = mixLeft[frame] * smoothedMixMaster_;
+        float mixR = mixRight[frame] * smoothedMixMaster_;
+        float headphonesL = headphonesLeft[frame] * smoothedHeadphonesMaster_;
+        float headphonesR = headphonesRight[frame] * smoothedHeadphonesMaster_;
+
+        // A non-finite intermediate must not poison a bus or the safety-gain
+        // state. This is a final guard in addition to input/control sanitation.
+        if (!std::isfinite(mixL)) mixL = 0.0F;
+        if (!std::isfinite(mixR)) mixR = 0.0F;
+        if (!std::isfinite(headphonesL)) headphonesL = 0.0F;
+        if (!std::isfinite(headphonesR)) headphonesR = 0.0F;
+
+        const float mixMagnitude = std::max(std::fabs(mixL), std::fabs(mixR));
+        const float headphonesMagnitude = std::max(std::fabs(headphonesL), std::fabs(headphonesR));
+        const float targetMixSafetyGain = mixMagnitude > kBusSafetyCeiling
+            ? kBusSafetyCeiling / mixMagnitude : 1.0F;
+        const float targetHeadphonesSafetyGain = headphonesMagnitude > kBusSafetyCeiling
+            ? kBusSafetyCeiling / headphonesMagnitude : 1.0F;
+
+        if (targetMixSafetyGain < mixSafetyGain_)
+            mixSafetyGain_ = targetMixSafetyGain;
+        else
+            mixSafetyGain_ += (targetMixSafetyGain - mixSafetyGain_) * busReleaseStep;
+
+        if (targetHeadphonesSafetyGain < headphonesSafetyGain_)
+            headphonesSafetyGain_ = targetHeadphonesSafetyGain;
+        else
+            headphonesSafetyGain_ += (targetHeadphonesSafetyGain - headphonesSafetyGain_) * busReleaseStep;
+
+        mixLeft[frame] = mixL * mixSafetyGain_;
+        mixRight[frame] = mixR * mixSafetyGain_;
+        headphonesLeft[frame] = headphonesL * headphonesSafetyGain_;
+        headphonesRight[frame] = headphonesR * headphonesSafetyGain_;
+
         mixPeak = std::max(mixPeak, std::max(std::fabs(mixLeft[frame]), std::fabs(mixRight[frame])));
         hpPeak = std::max(hpPeak, std::max(std::fabs(headphonesLeft[frame]), std::fabs(headphonesRight[frame])));
     }
