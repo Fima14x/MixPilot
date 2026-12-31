@@ -18,6 +18,10 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Download and inspect the Windows ZIP payload; confirm the app EXE, managed DLL and native DLL are x64.
 - [ ] Launch the app and verify device enumeration/audio setup on a Windows test machine.
 - [ ] Verify Android Actions build and APK on a physical phone.
+- [x] Make local Windows build fail closed when either the app executable or native audio DLL is missing.
+- [x] Add persistent startup, audio-host, transport and settings diagnostics under \`%LocalAppData%\MixPilot\logs\`.
+- [x] Bound unauthenticated LAN client concurrency and reject oversized JSON command lines.
+- [x] Run Android build workflow for pull requests that touch the Android client.
 
 ## Milestone 1 — Windows endpoint catalog
 

@@ -36,15 +36,17 @@ The ACX driver has now completed its first successful x64 WDK build: CI produced
 
 ## CI status — 2026-12-31
 
-Latest verified implementation head: `b017c91` (`feature/windows-cloud-build`).
+Latest verified implementation head before diagnostics hardening: `ad3ccc5` (`feature/windows-cloud-build`).
 
-- Windows x64 workflow: successful. The published package contains `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll`; all three are x64 PE files. The ZIP artifact was downloaded and inspected.
-- Portable C++ engine/API tests: successful on the same branch head.
-- ACX/WDK x64 workflow: successful. CI compiled and packaged `MixPilotAcx.sys`, `MixPilotAcx.inf` and `MixPilotAcx.cat`; the WDK Signability test completed.
-- Driver artifact: [MixPilot-ACX-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52934125206), artifact ID `18315889336`. SYS SHA256: `443bb024193137d449ee902653009ed345c849b01172950a0744c73036228719`.
-- Windows app artifact: [MixPilot-Windows-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52934125273), artifact ID pending final artifact confirmation.
+- Windows x64 workflow: successful. Latest artifact [MixPilot-Windows-x64](https://github.com/Fima14x/MixPilot/actions/runs/52935539537), artifact ID `18317567035`. Its nested ZIP was downloaded and inspected: `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll` are all AMD64/x64 PE files.
+- Portable C++ engine/API tests: successful on the same branch head. [Actions run](https://github.com/Fima14x/MixPilot/actions/runs/52935539547).
+- ACX/WDK x64 workflow: successful. [Actions run](https://github.com/Fima14x/MixPilot/actions/runs/52935539564), artifact ID `18317388887`. The package contains SYS/INF/CAT/PDB; every file hash matches `Manifest.json`.
+- The ACX package remains unsigned and has not been installed or runtime-tested. A successful WDK build does not prove that the endpoints enumerate or carry real audio.
+- The Android build workflow is configured to run for pull requests touching `mobile/android/**`; check its result before release.
 - Portable C++ tests: https://github.com/Fima14x/MixPilot/actions/runs/52934125121.
 - The ACX package contains `Manifest.json` with SHA256 entries for SYS/INF/CAT/PDB and the four VM test helper scripts.
+
+Desktop diagnostics are written to \`%LocalAppData%\MixPilot\logs\mixpilot-YYYYMMDD.log\`. When reporting a startup/audio error, attach the current log (remove any personal details first).
 
 The ACX artifact includes VM-only test signing, installation, six-endpoint enumeration and removal helpers plus a SHA256 manifest. All five PowerShell scripts passed AST parsing on the Windows runner. The driver package is **unsigned and not installed**; successful compilation does not yet verify endpoint enumeration, real loopback audio, MIX recording in OBS/Discord, transport latency or recovery. Test installation must happen in a disposable Windows VM or dedicated test machine, not on a daily-use PC.
 
