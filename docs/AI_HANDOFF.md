@@ -2,6 +2,24 @@
 
 > Implementation history and current verified status — 2026-12-31. The newest status section takes precedence over earlier snapshots below.
 
+## Latest working-session update — 2026-12-31 (feature branch; CI pending)
+
+All writes in this session were made only to `feature/windows-cloud-build`; `main` was not modified. The branch now contains these source changes:
+
+- Added `engine/include/AudioRouting.h`: the fixed channel contract is GAME=0, CHAT=1, MEDIA=2, AUX 1=3, AUX 2=4, MIC=5, with five expected virtual endpoint names.
+- Updated `WasapiAudioHost.cpp` to use the explicit routing constants instead of duplicating the channel count / deriving MIC as “last array slot”.
+- Added `engine/tests/AudioRoutingTests.cpp` and registered `mixpilot_routing_tests` with CTest to check all six indices and five endpoint names.
+- Added separate MIX and HEADPHONES post-sum sample-peak safety gains in the DSP core. Each bus has an immediate attack at -1 dBFS and an 80 ms smoothed release; this is not a look-ahead true-peak limiter.
+- Added tests for summed six-channel overload protection and for the continued independence of the two master buses.
+- A rejected DSP block now zeros both buses before sending samples to the physical output or driver transport.
+- Audio Setup diagnostics now show each virtual strip as ACTIVE, INACTIVE or NOT FOUND instead of only a source count.
+
+New source commits from this session include `fbb1124`, `f691068`, `2a10073`, `d936e3c`, `5e9885d`, `e036465`, `5c5119c` and `935c84f`.
+
+**Verification status:** the source changes have been read back from the feature branch, but no fresh Actions run/status has been returned for the newest source commit yet. The earlier successful Actions runs documented below belong to the older head `29d9cf3`; they do not prove that these new changes compile. A local clone/build was also unavailable in this environment. Do not mark the new tests or bus limiter CI-verified until a fresh workflow run passes.
+
+Runtime status is unchanged: the ACX package remains unsigned and not installed; no endpoint/real-audio/phone-pairing results have been confirmed. Do not install the test driver on a daily-use PC.
+
 ## Current verified status — 2026-12-31, latest code head `29d9cf3`
 
 Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1 to `main`.
