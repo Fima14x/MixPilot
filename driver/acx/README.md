@@ -51,7 +51,8 @@ Test-only VM installation helpers
 --------------------------------
 
 The ACX CI artifact includes `Sign-TestPackage.ps1`, `Test-Install.ps1`,
-`Test-Remove.ps1` and `Test-Common.ps1`. They are intentionally for a
+`Test-Remove.ps1`, `Test-Common.ps1` and `Manifest.json` with SHA256 hashes for
+SYS/INF/CAT/PDB. They are intentionally for a
 disposable Windows 11 22H2+ test VM or a dedicated driver test machine only.
 
 1. Extract the `MixPilot-ACX-x64` artifact into a folder.

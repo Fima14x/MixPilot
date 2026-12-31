@@ -50,6 +50,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Add an ACX 1.1/KMDF source scaffold for five distinct GAME/CHAT/MEDIA/AUX render circuits and matching INF interfaces.
 - [x] Add a dedicated GitHub Actions workflow that restores WDK/SDK NuGet packages and attempts the x64 ACX driver build.
 - [x] Build the ACX 1.1/KMDF x64 driver with WDK; verify that CI produces the AMD64 `MixPilotAcx.sys`, INF and CAT package.
+- [x] Add VM-only test-signing, root-device creation, six-endpoint validation and cleanup helpers; verify scripts parse on the Windows runner.
+- [ ] Run test signing/install/endpoint enumeration/cleanup in a disposable Windows VM.
 - [ ] Install the unsigned test package in a disposable Windows VM and verify that all five render endpoints and the MIX capture endpoint enumerate.
 - [x] ACX MIX capture circuit and INF endpoint source implemented and included in the successful x64 WDK build; endpoint runtime validation pending.
 - [x] Native SPSC MIX BUS ring and read API.

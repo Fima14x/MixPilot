@@ -36,15 +36,16 @@ The ACX driver has now completed its first successful x64 WDK build: CI produced
 
 ## CI status — 2026-12-31
 
-Latest verified branch head: `68eb945` (`feature/windows-cloud-build`).
+Latest verified implementation head: `925350e` (`feature/windows-cloud-build`).
 
 - Windows x64 workflow: successful. The published package contains `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll`; all three are x64 PE files. The ZIP artifact was downloaded and inspected.
 - Portable C++ engine/API tests: successful on the same branch head.
 - ACX/WDK x64 workflow: successful. CI compiled and packaged `MixPilotAcx.sys`, `MixPilotAcx.inf` and `MixPilotAcx.cat`; the WDK Signability test completed.
-- Driver artifact: [MixPilot-ACX-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52931538759). SYS SHA256: `aa1bdf4a4f699e8c0b72d7e03edaf3887051bd30be8495d431e61787e1eb6453`.
-- Windows app artifact: [MixPilot-Windows-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52931538719).
+- Driver artifact: [MixPilot-ACX-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52933333445), artifact ID `18316891557`. SYS SHA256: `c7564e453bfd749532f42a52312a5c7c70404a8909894e29b8d7fb403c2478df`.
+- Windows app artifact: [MixPilot-Windows-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52933333479), artifact ID `18317045587`.
+- Portable C++ tests: https://github.com/Fima14x/MixPilot/actions/runs/52933333474.
 
-The driver package is **unsigned and not installed**. Successful compilation does not yet verify endpoint enumeration, real loopback audio, MIX recording in OBS/Discord, transport latency or recovery. Test installation must happen in a disposable Windows VM or dedicated test machine, not on a daily-use PC.
+The ACX artifact includes VM-only test signing, installation, six-endpoint enumeration and removal helpers. All five PowerShell scripts passed AST parsing on the Windows runner. The driver package is **unsigned and not installed**; successful compilation does not yet verify endpoint enumeration, real loopback audio, MIX recording in OBS/Discord, transport latency or recovery. Test installation must happen in a disposable Windows VM or dedicated test machine, not on a daily-use PC.
 
 VST/VST3 hosting is explicitly outside the current project scope.
 
