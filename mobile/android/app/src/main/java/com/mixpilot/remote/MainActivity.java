@@ -499,6 +499,10 @@ public final class MainActivity extends Activity {
                 newSocket.connect(new InetSocketAddress(address, 8766), 4000);
                 newSocket.setKeepAlive(true);
                 newSocket.setTcpNoDelay(true);
+                // The Windows client sends a state heartbeat every five seconds.
+                // A read timeout detects half-open Wi-Fi/TCP sessions instead of
+                // waiting for the operating system's much longer keep-alive timer.
+                newSocket.setSoTimeout(15000);
                 BufferedReader reader = new BufferedReader(new InputStreamReader(newSocket.getInputStream(), StandardCharsets.UTF_8));
                 BufferedWriter newWriter = new BufferedWriter(new OutputStreamWriter(newSocket.getOutputStream(), StandardCharsets.UTF_8));
                 synchronized (this) { socket = newSocket; writer = newWriter; }
