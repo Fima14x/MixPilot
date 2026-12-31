@@ -2,55 +2,56 @@
 
 > Implementation history and current verified status — 2026-12-31. The newest status section takes precedence over earlier snapshots below.
 
-## Current verified status — 2026-12-31, latest code head `622a6b4`
+## Current verified status — 2026-12-31, latest code head `29d9cf3`
 
 Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1 to `main`.
 
 ### Latest hardening and functional UI changes
 
 - Local Windows build fails closed if either `MixPilot.exe` or `MixPilotNative.dll` is missing from publish output.
-- Windows Actions artifact now uploads the publish folder directly. It extracts once; top-level files include EXE, managed DLL, native DLL and `README-FIRST-RUN.txt`.
+- Windows Actions artifact uploads the publish folder directly. It extracts once; top-level files include EXE, managed DLL, native DLL and `README-FIRST-RUN.txt`.
 - Added daily rotating diagnostics under `%LocalAppData%\MixPilot\logs\`, application-level exception handlers and an **OPEN LOGS** button in WPF.
 - Improved error visibility for native DLL loading, audio device enumeration, WASAPI start/stop/status and MIX driver transport failures.
 - Remote TCP server limits total sockets to 12 and authenticated clients to 4, reads bounded 16 KiB protocol lines, and returns `get_state` only to the requesting phone.
 - Remote mixer snapshots are atomically cached JSON strings refreshed on WPF-owned state changes. Network workers read the immutable cached snapshot; they no longer synchronously invoke the dispatcher, avoiding shutdown deadlocks.
 - Remote broadcasts use a non-blocking send lock: slow clients skip intermediate snapshots rather than building an unbounded send queue. Android requests the latest state every five seconds.
+- Authenticated client capacity is reserved and marked for release before sending `auth_ok`, so a failed network write cannot leak one of the four client slots.
 - Android retries dropped TCP sessions with bounded 1/2/4/5-second backoff, supports cancel/disconnect while connecting, and requests fresh state every five seconds.
 - Primary WASAPI mic/output endpoint invalidation retries the exact saved endpoint IDs with interruptible 250 ms → 5 s backoff. It does not silently change routing to a different default endpoint. Optional loopback sources still deactivate individually if invalidated and need per-source reconnect testing/implementation.
 - Fixed WASAPI optional-source teardown: an event handle already registered in the worker's immutable wait array is no longer closed while the host is waiting on it.
 - Added desktop peak meters for each channel input/output and both master buses. Values are read from the native lock-free meter API at 20 Hz, scaled to a -60..0 dBFS display range, and ignored by settings persistence.
 
-### Verified Actions — all succeeded on code head `622a6b448f74744a4207efa04467563c7cd91383`
+### Verified Actions — all succeeded on code head `29d9cf307410e3d9aac64c7320a803e5a28af2ee`
 
-- Windows x64 WPF/native package build: [run 52943524768](https://github.com/Fima14x/MixPilot/actions/runs/52943524768).
-- Portable C++ engine/API tests: [run 52943524773](https://github.com/Fima14x/MixPilot/actions/runs/52943524773).
-- ACX/WDK x64 build and PowerShell AST validation: [run 52943524757](https://github.com/Fima14x/MixPilot/actions/runs/52943524757).
-- Android APK build: [run 52943524760](https://github.com/Fima14x/MixPilot/actions/runs/52943524760).
+- Windows x64 WPF/native package build: [run 52944299640](https://github.com/Fima14x/MixPilot/actions/runs/52944299640).
+- Portable C++ engine/API tests: [run 52944299694](https://github.com/Fima14x/MixPilot/actions/runs/52944299694).
+- ACX/WDK x64 build and PowerShell AST validation: [run 52944299656](https://github.com/Fima14x/MixPilot/actions/runs/52944299656).
+- Android APK build: [run 52944299657](https://github.com/Fima14x/MixPilot/actions/runs/52944299657).
 
 ### Verified artifacts
 
 Windows app:
-- Artifact `MixPilot-Windows-x64`, ID `18321061306`; downloaded and inspected. Root directly contains 402 runtime files, including `MixPilot.exe`, `MixPilot.dll`, `MixPilotNative.dll` and `README-FIRST-RUN.txt`; no nested ZIP.
+- Artifact `MixPilot-Windows-x64`, ID `18321460796`; downloaded and inspected. Root directly contains 402 runtime files, including `MixPilot.exe`, `MixPilot.dll`, `MixPilotNative.dll` and `README-FIRST-RUN.txt`; no nested ZIP.
 - All three PE binaries are AMD64/x64.
 - SHA256:
-  - `MixPilot.exe`: `ceaeee52ee2c6d42dd974302e76ed890a95e36a580ec46656ea4c82bb7bf1438`
-  - `MixPilot.dll`: `2b81cd19975d70128a3331fb2d2b3cb0044463fe3f27fe24dbff6c008263feaa`
-  - `MixPilotNative.dll`: `9d17114ef63743ba1c890525d70f07efcb8c2707afe85c294d575d69a80c1988`
+  - `MixPilot.exe`: `a6364b96b192053b9efe9fbc3d944263634088e1aaab0600aa5056d8fca5fbf6`
+  - `MixPilot.dll`: `7dbb97c1b117339587d8eecf08654f0f6dd46afac7d8f38e6d1e4214f1b9ad3b`
+  - `MixPilotNative.dll`: `fb4a84abb2811af45ed7fd0ab2c8192f9a7bcb365e22c3d99292202000ed56c3`
 - `README-FIRST-RUN.txt` describes extraction, physical audio setup, driver limitations, LAN pairing and log path.
 
 Android:
-- Artifact `MixPilot-Android-APK`, ID `18320778243`; `app-debug.apk`, 860,014 bytes.
+- Artifact `MixPilot-Android-APK`, ID `18321846122`; `app-debug.apk`, 860,014 bytes.
 - APK contains `AndroidManifest.xml` and DEX classes.
-- SHA256: `e5736b15abff3ce506092fd7f3f4ea57f4441d3a69facf8952a3746477560724`.
+- SHA256: `edc704091aa84576fb7e37a72b2fe891527abbf38a50636bd695031742b95c10`.
 
 ACX driver:
-- Artifact `MixPilot-ACX-x64`, ID `18320592671`; contains SYS, INF, CAT, PDB, README, manifest and four VM-only helpers.
-- Driver SYS is AMD64/x64, 54,272 bytes, SHA256 `630BEDB0EEE5E75C27E23473902220118E4E4C63837F65E513ADEA61CF5706BA`.
+- Artifact `MixPilot-ACX-x64`, ID `18320844096`; contains SYS, INF, CAT, PDB, README, manifest and four VM-only helpers.
+- Driver SYS is AMD64/x64, 54,272 bytes, SHA256 `5C221100DBBDAD0451E26008CFC0A115F150280AF039CFFE31BA78A104EDE4B2`.
 - All four manifest hashes match exactly:
-  - CAT `A874DDCC212F22136EACFB89BB4A7B6CB5CF47C06E47CBF3B362D2D3220FC12B`
-  - INF `A8148493AF458A363B105C429A817FEE870DEB1A6DD441709D022F35DE59DABD`
-  - PDB `AB6392C8CB067337706902CDF197FFD2DCAC30CD73BFAB598D9FD81A3E6DA88D`
-  - SYS `630BEDB0EEE5E75C27E23473902220118E4E4C63837F65E513ADEA61CF5706BA`
+  - CAT `454741D80424648326C8F96E5D66BD95702B78651DE9DF9ACF4B119D52C03EA1`
+  - INF `FC288E8242F52FC8E4C2F9C6885CDD776AF799209FEDB64027FF2D87C30CC0DB`
+  - PDB `0AB6152CD1F3975C413CDBA1B538C0FEF77FAC45B20ACF34B0366255EAD98ED1`
+  - SYS `5C221100DBBDAD0451E26008CFC0A115F150280AF039CFFE31BA78A104EDE4B2`
 - The package is unsigned and has not been installed. WDK build and signability are not runtime validation.
 
 ### VM test helpers
