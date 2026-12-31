@@ -41,7 +41,18 @@ if (-not (Test-Path $requiredWdkProps)) {
 # but fresh GitHub runners do not necessarily expose those executables through PATH.
 $stampInfCandidates = @(Get-ChildItem -Path $packagesDirectory -Recurse -File -Filter stampinf.exe -ErrorAction SilentlyContinue)
 $stampInf = $stampInfCandidates |
-    Where-Object { $_.FullName -match '\\\\x64\\\\stampinf\.exe
+    Where-Object { $_.Directory.Name -ieq "x64" } |
+    Select-Object -First 1
+if (-not $stampInf) {
+    $stampInf = $stampInfCandidates | Select-Object -First 1
+}
+if (-not $stampInf) {
+    throw "stampinf.exe was not found inside the restored WDK/SDK NuGet packages under $packagesDirectory."
+}
+$stampInfDirectory = Split-Path -Parent $stampInf.FullName
+$env:PATH = "$stampInfDirectory;$env:PATH"
+Write-Host "Using StampInf: $($stampInf.FullName)"
+
 $msbuildPath = (Get-Command msbuild.exe -ErrorAction SilentlyContinue).Source
 if (-not $msbuildPath) {
     $msbuildPath = (Get-Command msbuild -ErrorAction SilentlyContinue).Source
