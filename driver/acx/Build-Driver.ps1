@@ -37,17 +37,33 @@ if (-not (Test-Path $requiredWdkProps)) {
     throw "WDK NuGet props are missing: $requiredWdkProps. Restore packages.config before building."
 }
 
-$msbuild = Get-Command msbuild.exe -ErrorAction SilentlyContinue
-if (-not $msbuild) {
-    $msbuild = Get-Command msbuild -ErrorAction SilentlyContinue
+$msbuildPath = (Get-Command msbuild.exe -ErrorAction SilentlyContinue).Source
+if (-not $msbuildPath) {
+    $msbuildPath = (Get-Command msbuild -ErrorAction SilentlyContinue).Source
 }
-if (-not $msbuild) {
-    throw "MSBuild was not found. Install Visual Studio 2026 with Desktop C++ and Windows Driver development tools."
+
+# GitHub-hosted Visual Studio images do not always put MSBuild on PATH.
+# Resolve it from the installed VS instance instead of assuming a fixed edition path.
+if (-not $msbuildPath) {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path $vswhere) {
+        $resolved = & $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\Current\Bin\MSBuild.exe' |
+            Select-Object -First 1
+        if ($resolved -and (Test-Path $resolved)) {
+            $msbuildPath = $resolved
+        }
+    }
 }
+
+if (-not $msbuildPath) {
+    throw "MSBuild was not found. Install Visual Studio with Desktop C++ and Windows Driver development tools."
+}
+
+Write-Host "Using MSBuild: $msbuildPath"
 
 Push-Location $PSScriptRoot
 try {
-    & $msbuild.Source $solution /m /t:Build "/p:Configuration=$Configuration" "/p:Platform=x64" /p:SignMode=Off /verbosity:minimal
+    & $msbuildPath $solution /m /t:Build "/p:Configuration=$Configuration" "/p:Platform=x64" /p:SignMode=Off /verbosity:minimal
     if ($LASTEXITCODE -ne 0) {
         throw "ACX driver build failed with exit code $LASTEXITCODE."
     }
