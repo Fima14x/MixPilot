@@ -169,6 +169,57 @@ int main() {
         return 1;
     }
 
+    // A six-channel sum can exceed full scale even if no individual strip
+    // clips. Verify that MIX and HEADPHONES have independent post-sum protection.
+    mixpilot::MixerEngine busSafetyEngine;
+    constexpr std::size_t busFrames = 4096;
+    std::array<std::vector<float>, 6> busInputLeft;
+    std::array<std::vector<float>, 6> busInputRight;
+    std::array<const float*, 6> busInputLeftPointers{};
+    std::array<const float*, 6> busInputRightPointers{};
+    for (std::size_t channel = 0; channel < 6; ++channel) {
+        busSafetyEngine.channel(channel).mixSend.store(1.0F);
+        busSafetyEngine.channel(channel).headphonesSend.store(1.0F);
+        busInputLeft[channel].assign(busFrames, 0.25F);
+        busInputRight[channel].assign(busFrames, -0.25F);
+        busInputLeftPointers[channel] = busInputLeft[channel].data();
+        busInputRightPointers[channel] = busInputRight[channel].data();
+    }
+
+    std::array<float, busFrames> busMixLeft{}, busMixRight{}, busHpLeft{}, busHpRight{};
+    busSafetyEngine.process(busInputLeftPointers.data(), busInputRightPointers.data(), 6,
+        busMixLeft.data(), busMixRight.data(), busHpLeft.data(), busHpRight.data(), busFrames);
+
+    constexpr float busCeiling = 0.89125094F;
+    for (std::size_t frame = 0; frame < busFrames; ++frame) {
+        if (std::fabs(busMixLeft[frame]) > busCeiling + 0.0001F ||
+            std::fabs(busMixRight[frame]) > busCeiling + 0.0001F ||
+            std::fabs(busHpLeft[frame]) > busCeiling + 0.0001F ||
+            std::fabs(busHpRight[frame]) > busCeiling + 0.0001F) {
+            std::cerr << "FAIL: summed MIX and HEADPHONES buses must stay below the -1 dBFS safety ceiling\\n";
+            return 1;
+        }
+    }
+
+    busSafetyEngine.masters().mixMuted.store(true);
+    busSafetyEngine.process(busInputLeftPointers.data(), busInputRightPointers.data(), 6,
+        busMixLeft.data(), busMixRight.data(), busHpLeft.data(), busHpRight.data(), busFrames);
+    expectNear(busMixLeft.back(), 0.0F, "MIX master mute is isolated");
+    if (std::fabs(busHpLeft.back()) < 0.8F) {
+        std::cerr << "FAIL: muting MIX must not mute the independent HEADPHONES bus\\n";
+        return 1;
+    }
+
+    busSafetyEngine.masters().mixMuted.store(false);
+    busSafetyEngine.masters().headphonesMuted.store(true);
+    busSafetyEngine.process(busInputLeftPointers.data(), busInputRightPointers.data(), 6,
+        busMixLeft.data(), busMixRight.data(), busHpLeft.data(), busHpRight.data(), busFrames);
+    expectNear(busHpLeft.back(), 0.0F, "HEADPHONES master mute is isolated");
+    if (std::fabs(busMixLeft.back()) < 0.8F) {
+        std::cerr << "FAIL: muting HEADPHONES must not mute the independent MIX bus\\n";
+        return 1;
+    }
+
     std::cout << "MixPilot engine tests passed.\n";
     return 0;
 }
