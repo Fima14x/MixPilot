@@ -30,6 +30,7 @@ foreach ($file in @($infPath, $catPath, (Join-Path $package 'MixPilotAcx.sys')))
 
 $signTool = Find-MixPilotSignTool
 Invoke-MixPilotNative -FilePath $signTool -Arguments @('verify', '/v', '/pa', $catPath)
+Invoke-MixPilotNative -FilePath $signTool -Arguments @('verify', '/v', '/pa', '/c', $catPath, (Join-Path $package 'MixPilotAcx.sys'))
 
 $devgen = Find-MixPilotDevGen
 $pnputil = Join-Path $env:SystemRoot 'System32\pnputil.exe'

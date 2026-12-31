@@ -69,7 +69,7 @@ CI evidence:
 - Do not claim runtime success until all five render endpoints, the MIX capture endpoint, per-endpoint loopback input and the MIX packet path have been verified on Windows.
 
 Next engineering priorities (current, supersedes earlier task ordering):
-1. Validate local test signing, `ROOT\\MixPilotAudio` creation and all six AudioEndpoint registrations in a disposable Windows 11 22H2+ VM using the scripts in the latest ACX artifact.
+1. Validate local test signing, `ROOT\MixPilotAudio` creation and all six AudioEndpoint registrations in a disposable Windows 11 22H2+ VM using the scripts in the latest ACX artifact.
 2. If endpoint installation fails, inspect `MixPilot-TestInstall.json`, the copied SetupAPI log tail and device problem codes; fix the INF/ACX PnP lifecycle rather than masking the error.
 3. Once endpoints enumerate, test each GAME/CHAT/MEDIA/AUX playback device independently and verify WASAPI loopback reaches its matching DSP strip.
 4. Test physical MIC → DSP → HEADPHONES and MIX BUS → MixPilot MIX capture from an actual client such as OBS/Discord; verify the buses are independent.

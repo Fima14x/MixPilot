@@ -47,6 +47,7 @@ foreach ($store in @('Cert:\LocalMachine\Root', 'Cert:\LocalMachine\TrustedPubli
 
 Invoke-MixPilotNative -FilePath $signTool -Arguments @('sign', '/v', '/fd', 'SHA256', '/s', 'My', '/sm', '/sha1', $certificate.Thumbprint, $catPath)
 Invoke-MixPilotNative -FilePath $signTool -Arguments @('verify', '/v', '/pa', $catPath)
+Invoke-MixPilotNative -FilePath $signTool -Arguments @('verify', '/v', '/pa', '/c', $catPath, $sysPath)
 
 Set-Content -LiteralPath (Join-Path $package 'MixPilotTestCert.thumbprint') -Value $certificate.Thumbprint -Encoding ASCII -NoNewline
 
