@@ -43,7 +43,9 @@ public sealed class MixerStateStore : IDisposable
             if (File.Exists(_filePath))
             {
                 var loaded = JsonSerializer.Deserialize<MixerState>(File.ReadAllText(_filePath), _jsonOptions);
-                if (loaded?.Channels is { Count: > 0 })
+                if (loaded is null || loaded.Channels is not { Count: > 0 })
+                    throw new JsonException("Saved mixer state does not contain any channel strips.");
+
                 {
                     var defaults = MixerState.DefaultChannels();
                     foreach (var channel in defaults)
@@ -81,9 +83,29 @@ public sealed class MixerStateStore : IDisposable
         }
         catch (Exception ex)
         {
+            PreserveCorruptSettingsFile();
             AppLog.Error("Settings load; defaults will be used", ex);
         }
         return new MixerState();
+    }
+
+    private void PreserveCorruptSettingsFile()
+    {
+        try
+        {
+            if (!File.Exists(_filePath))
+                return;
+
+            var backupPath = Path.Combine(
+                Path.GetDirectoryName(_filePath)!,
+                $"state.corrupt-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.json");
+            File.Copy(_filePath, backupPath, overwrite: false);
+            AppLog.Info("Settings", $"Preserved unreadable settings as {backupPath}.");
+        }
+        catch (Exception backupError)
+        {
+            AppLog.Error("Preserve unreadable settings", backupError);
+        }
     }
 
     private void Subscribe()
