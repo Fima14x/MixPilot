@@ -55,13 +55,32 @@ Return Value:
 --*/
 {
     UNREFERENCED_PARAMETER(Pin);
-    UNREFERENCED_PARAMETER(DataFormat);
-
     PAGED_CODE();
 
-    // NOTE: update device/mixed format here.
+    // The MixPilot render endpoints expose only the two formats advertised
+    // by Render_AllocateSupportedFormats. Accept those formats here and reject
+    // anything the WASAPI loopback contract cannot consume safely.
+    auto* wave = static_cast<PWAVEFORMATEXTENSIBLE>(
+        AcxDataFormatGetWaveFormatExtensible(DataFormat));
+    if (wave == nullptr)
+        return STATUS_NO_MATCH;
 
-    return STATUS_NOT_SUPPORTED;
+    const auto& format = wave->Format;
+    const bool validPcm =
+        format.wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
+        format.nChannels == 2 &&
+        format.wBitsPerSample == 16 &&
+        format.nBlockAlign == sizeof(SHORT) * 2 &&
+        wave->Samples.wValidBitsPerSample == 16 &&
+        wave->dwChannelMask == KSAUDIO_SPEAKER_STEREO &&
+        IsEqualGUID(wave->SubFormat, KSDATAFORMAT_SUBTYPE_PCM);
+
+    if (!validPcm ||
+        (format.nSamplesPerSec != 44100 && format.nSamplesPerSec != 48000) ||
+        format.nAvgBytesPerSec != format.nSamplesPerSec * format.nBlockAlign)
+        return STATUS_NO_MATCH;
+
+    return STATUS_SUCCESS;
 }
 
 ///////////////////////////////////////////////////////////
