@@ -21,13 +21,13 @@ All changes were made only on `feature/windows-cloud-build`. The `main` branch w
 - If the Windows settings JSON is unreadable or has no channel strips, it is preserved as a timestamped `state.corrupt-*.json` backup before the app loads defaults.
 - Updated README, architecture, roadmap and this handoff. No change was made to `main`.
 
-### Latest CI verified after the driver format changes
+### Latest CI verified after the ABI diagnostics update
 
-All four workflows for the newest driver-format/source update completed successfully:
-- Windows x64 WPF/native build, CTest, self-contained publish and artifact upload: [run 52961046576](https://github.com/Fima14x/MixPilot/actions/runs/52961046576), artifact `MixPilot-Windows-x64`, ID `18327908827.
-- Portable C++ engine/API and routing tests: [run 52961046654](https://github.com/Fima14x/MixPilot/actions/runs/52961046654), succeeded; CTest suite includes `mixpilot_engine_tests`, `mixpilot_routing_tests` and `mixpilot_native_tests`.
-- ACX x64 WDK build and PowerShell helper syntax validation: [run 52961046577](https://github.com/Fima14x/MixPilot/actions/runs/52961046577), artifact `MixPilot-ACX-x64`, ID `18328103380. The package is unsigned.
-- Android APK build: [run 52961046680](https://github.com/Fima14x/MixPilot/actions/runs/52961046680), artifact `MixPilot-Android-APK`, ID `18328272660.
+All four workflows for the current feature-branch head completed successfully:
+- Windows x64 WPF/native build, CTest, self-contained publish and artifact upload: [run 52962907686](https://github.com/Fima14x/MixPilot/actions/runs/52962907686), artifact `MixPilot-Windows-x64`, ID `18329375702`.
+- Portable C++ engine/API and routing tests: [run 52962907727](https://github.com/Fima14x/MixPilot/actions/runs/52962907727), succeeded; CTest passed 3/3, including `mixpilot_engine_tests`, `mixpilot_routing_tests` and `mixpilot_native_tests`.
+- ACX x64 WDK build and PowerShell helper syntax validation: [run 52962907631](https://github.com/Fima14x/MixPilot/actions/runs/52962907631), artifact `MixPilot-ACX-x64`, ID `18329670280`. The package is unsigned.
+- Android APK build: [run 52962907604](https://github.com/Fima14x/MixPilot/actions/runs/52962907604), artifact `MixPilot-Android-APK`, ID `18327968383`.
 
 These results validate source compilation, portable test execution and packaging. They do not prove endpoint installation, real playback, driver transport, MIX recording, or physical phone operation.
 
