@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <vector>
 
 namespace {
 void expectNear(float actual, float expected, const char* message) {
@@ -96,9 +97,13 @@ int main() {
     mixpilot::MixerEngine gateEngine;
     gateEngine.channel(0).gateEnabled.store(true);
     gateEngine.channel(0).gateThresholdDb.store(-35.0F);
-    std::array<float, 48000> quietL{}, quietR{}, gateMixL{}, gateMixR{}, gateHpL{}, gateHpR{};
-    quietL.fill(0.001F);
-    quietR.fill(0.001F);
+    // Keep the 48k-frame integration buffers on the heap: Windows test
+    // executables have a much smaller default stack than typical Linux runners.
+    constexpr std::size_t gateFrames = 48000;
+    std::vector<float> quietL(gateFrames, 0.001F);
+    std::vector<float> quietR(gateFrames, 0.001F);
+    std::vector<float> gateMixL(gateFrames), gateMixR(gateFrames);
+    std::vector<float> gateHpL(gateFrames), gateHpR(gateFrames);
     const float* quietLeft[]{ quietL.data() };
     const float* quietRight[]{ quietR.data() };
     gateEngine.process(quietLeft, quietRight, 1, gateMixL.data(), gateMixR.data(), gateHpL.data(), gateHpR.data(), quietL.size());

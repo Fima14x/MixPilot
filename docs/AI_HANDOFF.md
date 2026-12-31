@@ -1,5 +1,37 @@
 # MixPilot — AI handoff / verified project context
 
+> Latest implementation update — 2026-12-31. This addendum takes precedence over older status descriptions below.
+
+## Current branch work and CI findings
+
+Repository: `Fima14x/MixPilot`; working branch: `feature/windows-cloud-build`; pull request: #1 to `main`.
+
+New source work added after the original physical WASAPI host:
+
+- `455de00`: fixed ACX capture callback declarations; added a true MixPilot MIX capture circuit, WDF device-interface IOCTL queue, and nonpaged kernel SPSC packet ring. The capture callback reads real packet data from that ring rather than the sample tone generator.
+- `e8d65ff`: added `MixBusTransport.cs`; the WPF app discovers the driver's SetupAPI interface and forwards native MIX FIFO packets as stereo PCM16 through the IOCTL on a background worker.
+- `50c18a6`: corrected the WASAPI RAII handle wrapper so MSVC can instantiate its event-handle array; adjusted the native API send test for the engine's intentional 5 ms smoothing; excluded MixPilot MIX from the physical microphone selector to prevent a feedback loop; optimized kernel ring writes to publish one packet at a time.
+- `c443adf`: updated project status documentation and made the peak-meter test check a settled second block.
+
+CI evidence:
+- On commit `50c18a6`, the Windows runner successfully configured CMake and compiled `MixPilotNative.dll`, `mixpilot_engine_tests.exe`, and `mixpilot_native_tests.exe`. CTest then found a Windows-only stack overflow in `MixerEngineTests.cpp` because six 48k-frame arrays lived on the 1 MB test stack; a separate test expected the master peak meter to ignore the first block's ramp transient.
+- The 48k-frame arrays have now been moved to heap-backed vectors, and `NativeApiTests.cpp` processes a second block before asserting the steady-state master peak. Re-run CI after this change and fix any new failures before declaring the user-mode build clean.
+- The Windows workflow does not build the WDK/ACX driver. The driver still requires a separate WDK build and test installation in a disposable Windows VM.
+- Do not claim runtime success until all five render endpoints, the MIX capture endpoint, per-endpoint loopback input and the MIX packet path have been verified on Windows.
+
+Next engineering priorities:
+1. Get both Windows CTest suites green, then get the WPF project through `dotnet publish` and package verification.
+2. Build the ACX driver with the supported WDK/KMDF/ACX toolchain; resolve INF/driver build issues and test-sign only in a disposable VM.
+3. Verify that every render circuit enumerates and WASAPI loopback captures its actual application stream; verify MixPilot MIX can be recorded by OBS/Discord.
+4. Measure latency, underruns, back-pressure and long-duration clock drift; add endpoint-removal and restart recovery.
+5. Finish remaining product items: real device installation/update/uninstall workflow, reliable settings/profile migration, secure pairing, Android reconnection and release acceptance testing.
+
+Audio path in source currently intended:
+`physical MIC + 5 WASAPI loopback sources → six DSP strips → MIX BUS + HEADPHONES BUS`.
+`MIX BUS → native SPSC FIFO → WPF background worker → WDF IOCTL → nonpaged driver SPSC ring → ACX MixPilot MIX capture packet`.
+The physical HEADPHONES BUS continues to the selected physical WASAPI render endpoint. The phone is not part of this audio path.
+
+
 This file is a durable handoff for a future ChatGPT/Codex/other coding session. It records the repository state that was inspected, the intended product, and the next engineering work. It is not a claim that planned features already work.
 
 ## Product goal
