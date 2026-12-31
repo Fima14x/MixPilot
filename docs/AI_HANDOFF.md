@@ -6,33 +6,42 @@
 
 All changes were made only on `feature/windows-cloud-build`. The `main` branch was not modified.
 
-### Source changes
-- Added `engine/include/AudioRouting.h`: fixed input mapping GAME=0, CHAT=1, MEDIA=2, AUX 1=3, AUX 2=4, MIC=5 and the five virtual endpoint friendly names.
-- Updated the WASAPI host to use this routing contract for its input count and MIC index.
-- Added `engine/tests/AudioRoutingTests.cpp` and a CTest target that validates all six channel indices and all five virtual endpoint names.
-- Added independent post-sum sample-peak protection to MIX and HEADPHONES (-1 dBFS ceiling, immediate attack, 80 ms release). This is not a look-ahead true-peak limiter.
-- Added six-channel overload and independent master-mute tests.
-- A rejected DSP block now zeros both buses before sending data to physical output or the driver.
-- Audio Setup now reports each virtual input as ACTIVE, INACTIVE or NOT FOUND.
-- WPF now resolves virtual endpoints by stable strip IDs (game/chat/media/aux1/aux2), passes the five endpoint IDs in the exact native order, and refuses to start if the six strip IDs do not match the native contract.
+### Source changes in this working session
+- Added `engine/include/AudioRouting.h`: fixed input mapping GAME=0, CHAT=1, MEDIA=2, AUX 1=3, AUX 2=4, MIC=5 and the five virtual endpoint friendly names. WASAPI host uses the shared contract.
+- Added `engine/tests/AudioRoutingTests.cpp` and its CTest target; tests verify all six channel indexes and five endpoint names.
+- Added independent post-sum sample-peak protection to MIX and HEADPHONES (-1 dBFS ceiling, immediate attack, 80 ms release), plus tests for six-channel sum overload and independent master mutes. This is not a look-ahead true-peak limiter.
+- A rejected DSP block now zeros both buses before physical output or driver transport.
+- WPF route binding uses stable strip IDs (game/chat/media/aux1/aux2), passes endpoint IDs in the exact native order, and refuses to start if the six strip IDs don't match the native contract.
+- Audio Setup diagnostics show each virtual strip as ACTIVE, INACTIVE or NOT FOUND and explain the STOP/START action needed after a driver install/reconnect.
+- WASAPI now restarts the entire host with bounded 250 ms → 5 s backoff after an optional virtual loopback source is invalidated. It reopens saved endpoint IDs rather than leaving a channel silently disabled. A virtual endpoint missing at host start still requires STOP/START after the driver appears.
+- Driver render and MIX capture format callbacks now accept only the PCM formats actually advertised by ACX: render stereo PCM16 44.1/48 kHz; MIX capture stereo PCM16 48 kHz. Unsupported formats are rejected explicitly.
+- Removed inherited sample WAV reader/tone-generator initialization from the user-facing MixPilot MIX capture stream. MIX packets come only from the real MixPilot ring transport.
+- Android now times out half-open TCP reads after 15 seconds (PC sends state heartbeat every 5 seconds), can cancel a socket while TCP connect is in flight, ignores a late auth response after manual cancellation, and binds queued control writes to the original socket session so stale commands cannot cross into a reconnect.
+- Phone pairing has a bounded per-IP failed-code limiter: five failed attempts in five minutes cause a five-minute block.
+- If the Windows settings JSON is unreadable or has no channel strips, it is preserved as a timestamped `state.corrupt-*.json` backup before the app loads defaults.
+- Updated README, architecture, roadmap and this handoff. No change was made to `main`.
 
-### CI verified after the changes
-All four workflows for the stable-ID WPF update completed successfully:
-- Windows x64 WPF/native build, CTest, self-contained publish and artifact upload: [run 52959023720](https://github.com/Fima14x/MixPilot/actions/runs/52959023720), artifact `MixPilot-Windows-x64`, ID `18328035451`.
-- Portable C++ engine/API and routing tests: [run 52959023832](https://github.com/Fima14x/MixPilot/actions/runs/52959023832), CTest 3/3 passed, including `mixpilot_routing_tests`.
-- ACX x64 WDK build and PowerShell helper syntax validation: [run 52959023762](https://github.com/Fima14x/MixPilot/actions/runs/52959023762), artifact `MixPilot-ACX-x64`, ID `18327791756`; package unsigned.
-- Android APK build: [run 52959023756](https://github.com/Fima14x/MixPilot/actions/runs/52959023756), artifact `MixPilot-Android-APK`, ID `18327596203`.
+### Latest CI verified after the driver format changes
 
-These checks validate compilation, portable tests and packaging, not runtime audio. The ACX package remains unsigned and has not been installed; no real endpoint enumeration, loopback audio, MIX recording, or physical Android pairing has been confirmed.
+All four workflows for the newest driver-format/source update completed successfully:
+- Windows x64 WPF/native build, CTest, self-contained publish and artifact upload: [run 52961046576](https://github.com/Fima14x/MixPilot/actions/runs/52961046576), artifact `MixPilot-Windows-x64`, ID `18327908827.
+- Portable C++ engine/API and routing tests: [run 52961046654](https://github.com/Fima14x/MixPilot/actions/runs/52961046654), succeeded; CTest suite includes `mixpilot_engine_tests`, `mixpilot_routing_tests` and `mixpilot_native_tests`.
+- ACX x64 WDK build and PowerShell helper syntax validation: [run 52961046577](https://github.com/Fima14x/MixPilot/actions/runs/52961046577), artifact `MixPilot-ACX-x64`, ID `18328103380. The package is unsigned.
+- Android APK build: [run 52961046680](https://github.com/Fima14x/MixPilot/actions/runs/52961046680), artifact `MixPilot-Android-APK`, ID `18328272660.
 
-### Runtime blockers still open
-- Install the ACX package only in a disposable Windows VM or dedicated driver test machine; verify five render endpoints plus MixPilot MIX capture endpoint.
-- Validate each real application/game playback stream, per-channel routing, MIX recording and physical MIC→HEADPHONES audio.
-- Optional loopback streams currently deactivate after endpoint invalidation and do not yet reconnect independently.
-- Genuine microphone denoising/noise suppression is not implemented.
-- Secure LAN transport, service lifecycle, installer/update/repair/uninstall and production driver signing remain unfinished.
+These results validate source compilation, portable test execution and packaging. They do not prove endpoint installation, real playback, driver transport, MIX recording, or physical phone operation.
 
-Do not install the unsigned/test driver on a daily-use PC. Historical snapshots below are retained for context; this update supersedes their older pending-CI status.
+### Runtime boundary and remaining tasks
+- ACX driver package is unsigned and has not been installed. Test it only in a disposable Windows VM or dedicated driver test machine; do not install it on a daily-use PC.
+- Verify five virtual render endpoints plus MixPilot MIX capture endpoint enumerate after install.
+- Verify actual application/game audio appears only on its selected strip; verify MIX endpoint recording in OBS and physical MIC→HEADPHONES audio.
+- Test long-run drift, latency/dropouts, replug/recovery, and whether the full-host restart interruption is acceptable.
+- Install APK on a physical Android phone; test pairing, faders/effects, heartbeat timeout, manual cancel and Wi-Fi reconnect.
+- Genuine microphone denoising/noise suppression is not implemented; the current gate is a noise gate, not a denoiser.
+- Secure LAN transport/encryption, persistent device identities/revocation, independent service lifecycle, profiles, and installer/update/repair/uninstall remain production-hardening tasks.
+- VST/VST3 hosting remains explicitly outside current product scope.
+
+Do not mark MixPilot release-ready until the virtual endpoints and real audio paths pass runtime testing. Historical snapshots below are retained for context; this update supersedes their older pending-CI and retry descriptions.
 
 ## Current verified status — 2026-12-31, latest code head `29d9cf3`
 
