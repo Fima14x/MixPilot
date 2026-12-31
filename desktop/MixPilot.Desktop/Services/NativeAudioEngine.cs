@@ -17,7 +17,12 @@ public readonly record struct AudioHostSnapshot(
     ulong CapturedFrames,
     ulong RenderedFrames,
     ulong CaptureOverruns,
-    ulong RenderUnderruns)
+    ulong RenderUnderruns,
+    int LoopbackErrorGame,
+    int LoopbackErrorChat,
+    int LoopbackErrorMedia,
+    int LoopbackErrorAux1,
+    int LoopbackErrorAux2)
 {
     public bool IsRunning => State == 1;
     public string StateText => State switch
@@ -137,14 +142,17 @@ public sealed class NativeAudioEngine : IDisposable
     public AudioHostSnapshot GetAudioHostStatus()
     {
         if (_audioHost == IntPtr.Zero)
-            return new AudioHostSnapshot(2, 0, 48000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            return new AudioHostSnapshot(2, 0, 48000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0);
 
         Native.mp_audio_host_get_status(_audioHost, out var s);
         return new AudioHostSnapshot(s.State, s.LastError, s.SampleRate,
             s.CaptureBufferFrames, s.RenderBufferFrames, s.CaptureFifoFrames,
             s.DriftCorrectionPpm, s.LoopbackActiveMask, s.MixBusFifoFrames,
             s.MixBusDroppedFrames, s.CapturedFrames, s.RenderedFrames,
-            s.CaptureOverruns, s.RenderUnderruns);
+            s.CaptureOverruns, s.RenderUnderruns,
+            s.LoopbackErrorGame, s.LoopbackErrorChat, s.LoopbackErrorMedia,
+            s.LoopbackErrorAux1, s.LoopbackErrorAux2);
     }
 
     public AudioMeterSnapshot GetMeters(uint channel)
@@ -219,6 +227,8 @@ public sealed class NativeAudioEngine : IDisposable
             public uint LoopbackActiveMask, MixBusFifoFrames;
             public ulong MixBusDroppedFrames;
             public ulong CapturedFrames, RenderedFrames, CaptureOverruns, RenderUnderruns;
+            public int LoopbackErrorGame, LoopbackErrorChat, LoopbackErrorMedia,
+                LoopbackErrorAux1, LoopbackErrorAux2;
         }
 
         [DllImport("MixPilotNative.dll", CallingConvention = CallingConvention.Cdecl)]
