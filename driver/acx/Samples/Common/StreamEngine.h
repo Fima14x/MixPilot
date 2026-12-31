@@ -395,6 +395,7 @@ protected:
     DWORD           m_EnableWaveCapture;
     UNICODE_STRING  m_HostCaptureFileName;
     UNICODE_STRING  m_LoopbackCaptureFileName;
+    BOOLEAN         m_MixRingActive;
 
     virtual
     __drv_maxIRQL(DISPATCH_LEVEL)

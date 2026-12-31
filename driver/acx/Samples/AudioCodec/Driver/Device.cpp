@@ -25,6 +25,7 @@ Environment:
 #include <ksmedia.h>
 #include "streamengine.h"
 #include "DriverSettings.h"
+#include "MixPilotTransport.h"
 
 #ifndef __INTELLISENSE__
 #include "device.tmh"
@@ -35,6 +36,71 @@ UNICODE_STRING g_RegistryPath = { 0 };      // This is used to store the registr
 ULONG DeviceDriverTag = DRIVER_TAG;
 
 ULONG IdleTimeoutMsec = IDLE_TIMEOUT_MSEC;
+
+// Nonpaged driver-image storage used by the ACX packet callback and the
+// sequential user-mode IOCTL producer.
+MIXPILOT_MIX_RING g_MixPilotMixRing{};
+
+VOID
+Codec_EvtIoDeviceControl(
+    _In_ WDFQUEUE Queue,
+    _In_ WDFREQUEST Request,
+    _In_ size_t OutputBufferLength,
+    _In_ size_t InputBufferLength,
+    _In_ ULONG IoControlCode
+)
+{
+    UNREFERENCED_PARAMETER(Queue);
+
+    NTSTATUS status = STATUS_INVALID_DEVICE_REQUEST;
+    ULONG_PTR information = 0;
+
+    if (IoControlCode == IOCTL_MIXPILOT_WRITE_MIX)
+    {
+        constexpr size_t headerSize = FIELD_OFFSET(MIXPILOT_MIX_PACKET, Samples);
+        if (InputBufferLength < headerSize || OutputBufferLength < sizeof(ULONG))
+        {
+            status = STATUS_BUFFER_TOO_SMALL;
+        }
+        else
+        {
+            PMIXPILOT_MIX_PACKET packet = nullptr;
+            status = WdfRequestRetrieveInputBuffer(
+                Request, headerSize, reinterpret_cast<PVOID*>(&packet), nullptr);
+            if (NT_SUCCESS(status))
+            {
+                if (packet->Version != MIXPILOT_MIX_PACKET_VERSION ||
+                    packet->FrameCount == 0 ||
+                    packet->FrameCount > MIXPILOT_MIX_PACKET_MAX_FRAMES)
+                {
+                    status = STATUS_INVALID_PARAMETER;
+                }
+                else
+                {
+                    const size_t requiredInput =
+                        headerSize + static_cast<size_t>(packet->FrameCount) * 2 * sizeof(SHORT);
+                    if (InputBufferLength < requiredInput)
+                    {
+                        status = STATUS_BUFFER_TOO_SMALL;
+                    }
+                    else
+                    {
+                        PULONG acceptedFrames = nullptr;
+                        status = WdfRequestRetrieveOutputBuffer(
+                            Request, sizeof(ULONG), reinterpret_cast<PVOID*>(&acceptedFrames), nullptr);
+                        if (NT_SUCCESS(status))
+                        {
+                            *acceptedFrames = MixPilotMixRingWrite(packet->Samples, packet->FrameCount);
+                            information = sizeof(ULONG);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    WdfRequestCompleteWithInformation(Request, status, information);
+}
 
 __drv_requiresIRQL(PASSIVE_LEVEL)
 PAGED_CODE_SEG
@@ -156,7 +222,7 @@ Return Value:
     RtlZeroMemory(devCtx->Render, sizeof(devCtx->Render));
     devCtx->RenderCount = 0;
     devCtx->CircuitsAdded = FALSE;
-    devCtx->Capture = nullptr; // MIX capture waits for its real packet transport.
+    devCtx->Capture = nullptr;
     devCtx->ExcludeD3Cold = WdfFalse;
 
     //
@@ -165,6 +231,16 @@ Return Value:
     //
     ACX_DEVICE_CONFIG_INIT(&devCfg);
     RETURN_NTSTATUS_IF_FAILED(AcxDeviceInitialize(device, &devCfg));
+
+    RETURN_NTSTATUS_IF_FAILED(WdfDeviceCreateDeviceInterface(
+        device, &GUID_DEVINTERFACE_MIXPILOT_TRANSPORT, nullptr));
+
+    WDF_IO_QUEUE_CONFIG queueConfig;
+    WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&queueConfig, WdfIoQueueDispatchSequential);
+    queueConfig.EvtIoDeviceControl = Codec_EvtIoDeviceControl;
+    WDFQUEUE transportQueue = nullptr;
+    RETURN_NTSTATUS_IF_FAILED(WdfIoQueueCreate(
+        device, &queueConfig, WDF_NO_OBJECT_ATTRIBUTES, &transportQueue));
 
     //
     // Tell the framework to set the SurpriseRemovalOK in the DeviceCaps so
@@ -189,6 +265,10 @@ Return Value:
             &devCtx->Render[index]));
         ++devCtx->RenderCount;
     }
+
+    // The real MIX endpoint consumes packets submitted to IOCTL_MIXPILOT_WRITE_MIX.
+    RETURN_NTSTATUS_IF_FAILED(CodecC_AddStaticCapture(
+        device, &MIXPILOT_MIX_COMPONENT_GUID, &MIC_CUSTOM_NAME, &captureCircuitName));
 
     return status;
 }
@@ -262,6 +342,17 @@ Return Value:
                 return status;
             }
         }
+
+        status = AcxDeviceAddCircuit(Device, devCtx->Capture);
+        if (!NT_SUCCESS(status))
+        {
+            while (added > 0)
+            {
+                --added;
+                (void)AcxDeviceRemoveCircuit(Device, devCtx->Render[added]);
+            }
+            return status;
+        }
         devCtx->CircuitsAdded = TRUE;
     }
 
@@ -308,6 +399,13 @@ Return Value:
     status = STATUS_SUCCESS;
     if (devCtx->CircuitsAdded)
     {
+        if (devCtx->Capture != nullptr)
+        {
+            const NTSTATUS removeStatus = AcxDeviceRemoveCircuit(Device, devCtx->Capture);
+            if (!NT_SUCCESS(removeStatus) && NT_SUCCESS(status))
+                status = removeStatus;
+        }
+
         for (ULONG index = devCtx->RenderCount; index > 0; --index)
         {
             const NTSTATUS removeStatus =

@@ -41,6 +41,13 @@ CopyFiles=Audio_Device.NT.Copy
 [Audio_Device.NT.Copy]
 MixPilotAcx.sys
 
+; Permit the interactive desktop process to open the private MIX transport
+; interface, while keeping full access restricted to SYSTEM and administrators.
+[Audio_Device.NT.HW]
+AddReg=Audio_Device.NT.HW.AddReg
+[Audio_Device.NT.HW.AddReg]
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
+
 ;-------------- Service installation
 
 [Audio_Device.NT.Services]
@@ -106,6 +113,14 @@ HKR,,FriendlyName,,%Audio_Device.Aux2.szPname%
 HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
 HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
 
+[Audio_Device.I.Mix]
+AddReg=Audio_Device.I.Mix.AddReg
+[Audio_Device.I.Mix.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%Audio_Device.Mix.szPname%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
 [Audio_Device.NT.Interfaces]
 AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_Game%, Audio_Device.I.Game
 AddInterface=%KSCATEGORY_RENDER%,   %KSNAME_Game%, Audio_Device.I.Game
@@ -122,6 +137,9 @@ AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_Aux1%, Audio_Device.I.Aux1
 AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_Aux2%, Audio_Device.I.Aux2
 AddInterface=%KSCATEGORY_RENDER%,   %KSNAME_Aux2%, Audio_Device.I.Aux2
 AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_Aux2%, Audio_Device.I.Aux2
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_Mix%, Audio_Device.I.Mix
+AddInterface=%KSCATEGORY_CAPTURE%,  %KSNAME_Mix%, Audio_Device.I.Mix
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_Mix%, Audio_Device.I.Mix
 
 [Strings]
 ;
@@ -132,6 +150,7 @@ KSNAME_Chat="MixPilotChat0"
 KSNAME_Media="MixPilotMedia0"
 KSNAME_Aux1="MixPilotAux10"
 KSNAME_Aux2="MixPilotAux20"
+KSNAME_Mix="MixPilotMix0"
 
 SPSVCINST_ASSOCSERVICE = 0x00000002
 ProviderName = "MixPilot"
@@ -162,4 +181,5 @@ Audio_Device.Chat.szPname="MixPilot CHAT"
 Audio_Device.Media.szPname="MixPilot MEDIA"
 Audio_Device.Aux1.szPname="MixPilot AUX 1"
 Audio_Device.Aux2.szPname="MixPilot AUX 2"
+Audio_Device.Mix.szPname="MixPilot MIX"
 

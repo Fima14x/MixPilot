@@ -864,7 +864,8 @@ CCaptureStreamEngine::CCaptureStreamEngine(
     _In_    ACXDATAFORMAT   StreamFormat
 )
     : CStreamEngine(Stream, StreamFormat, FALSE, NULL),
-    m_EnableWaveCapture(0)
+    m_EnableWaveCapture(0),
+    m_MixRingActive(FALSE)
 {
     PAGED_CODE();
 
@@ -880,6 +881,12 @@ PAGED_CODE_SEG
 CCaptureStreamEngine::~CCaptureStreamEngine()
 {
     PAGED_CODE();
+
+    if (m_MixRingActive)
+    {
+        MixPilotMixRingSetActive(FALSE);
+        m_MixRingActive = FALSE;
+    }
 
     RtlFreeUnicodeString(&m_HostCaptureFileName);
     RtlFreeUnicodeString(&m_LoopbackCaptureFileName);
@@ -971,21 +978,41 @@ CCaptureStreamEngine::GetCapturePacket(
 }
 
 _Use_decl_annotations_
-VOID
+PAGED_CODE_SEG
 NTSTATUS
 CCaptureStreamEngine::Run()
 {
-    MixPilotMixRingSetActive(TRUE);
-    return CStreamEngine::Run();
+    if (!m_MixRingActive)
+    {
+        if (!MixPilotMixRingTryActivate())
+            return STATUS_DEVICE_BUSY;
+        m_MixRingActive = TRUE;
+    }
+
+    const NTSTATUS status = CStreamEngine::Run();
+    if (!NT_SUCCESS(status))
+    {
+        MixPilotMixRingSetActive(FALSE);
+        m_MixRingActive = FALSE;
+    }
+    return status;
 }
 
+_Use_decl_annotations_
+PAGED_CODE_SEG
 NTSTATUS
 CCaptureStreamEngine::Pause()
 {
-    MixPilotMixRingSetActive(FALSE);
+    if (m_MixRingActive)
+    {
+        MixPilotMixRingSetActive(FALSE);
+        m_MixRingActive = FALSE;
+    }
     return CStreamEngine::Pause();
 }
 
+_Use_decl_annotations_
+VOID
 CCaptureStreamEngine::ProcessPacket()
 {
     ULONG currentPacket;

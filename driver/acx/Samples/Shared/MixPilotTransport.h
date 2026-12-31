@@ -27,41 +27,46 @@ typedef struct _MIXPILOT_MIX_RING {
     DECLSPEC_ALIGN(8) volatile LONG64 WriteFrame;
     DECLSPEC_ALIGN(8) volatile LONG64 ReadFrame;
     DECLSPEC_ALIGN(8) volatile LONG64 DroppedFrames;
-    volatile LONG Active;
+    volatile LONG Active; // 0 = idle, -1 = activation in progress, 1 = active
     SHORT Samples[MIXPILOT_MIX_RING_CAPACITY_FRAMES * 2];
 } MIXPILOT_MIX_RING, *PMIXPILOT_MIX_RING;
 
 extern MIXPILOT_MIX_RING g_MixPilotMixRing;
 
+// Exactly one ACX capture stream owns the consumer side of this SPSC ring.
+__forceinline BOOLEAN MixPilotMixRingTryActivate()
+{
+    if (InterlockedCompareExchange(&g_MixPilotMixRing.Active, -1, 0) != 0)
+        return FALSE;
+
+    const LONG64 write = InterlockedCompareExchange64(&g_MixPilotMixRing.WriteFrame, 0, 0);
+    InterlockedExchange64(&g_MixPilotMixRing.ReadFrame, write);
+    InterlockedExchange(&g_MixPilotMixRing.Active, 1);
+    return TRUE;
+}
+
 __forceinline VOID MixPilotMixRingSetActive(_In_ BOOLEAN Active)
 {
     if (Active)
-    {
-        const LONG64 write = InterlockedCompareExchange64(&g_MixPilotMixRing.WriteFrame, 0, 0);
-        InterlockedExchange64(&g_MixPilotMixRing.ReadFrame, write);
-        InterlockedExchange(&g_MixPilotMixRing.Active, 1);
-    }
+        (void)MixPilotMixRingTryActivate();
     else
-    {
         InterlockedExchange(&g_MixPilotMixRing.Active, 0);
-    }
 }
 
+// Called by the sequential WDF IOCTL queue: one producer, no waits or allocations.
 __forceinline ULONG MixPilotMixRingWrite(
     _In_reads_(FrameCount * 2) const SHORT* Samples,
     _In_ ULONG FrameCount)
 {
     if (Samples == nullptr || FrameCount == 0 ||
-        InterlockedCompareExchange(&g_MixPilotMixRing.Active, 0, 0) == 0)
+        InterlockedCompareExchange(&g_MixPilotMixRing.Active, 0, 0) != 1)
         return 0;
 
     ULONG accepted = 0;
-    for (ULONG frame = 0; frame < FrameCount; ++frame)
-    {
+    for (ULONG frame = 0; frame < FrameCount; ++frame) {
         const LONG64 write = InterlockedCompareExchange64(&g_MixPilotMixRing.WriteFrame, 0, 0);
         const LONG64 read = InterlockedCompareExchange64(&g_MixPilotMixRing.ReadFrame, 0, 0);
-        if (write - read >= MIXPILOT_MIX_RING_CAPACITY_FRAMES)
-        {
+        if (write - read >= MIXPILOT_MIX_RING_CAPACITY_FRAMES) {
             InterlockedIncrement64(&g_MixPilotMixRing.DroppedFrames);
             continue;
         }
@@ -75,6 +80,7 @@ __forceinline ULONG MixPilotMixRingWrite(
     return accepted;
 }
 
+// Called by the ACX capture packet callback at DISPATCH_LEVEL.
 __forceinline ULONG MixPilotMixRingRead(
     _Out_writes_bytes_(FrameCount * 4) SHORT* Destination,
     _In_ ULONG FrameCount)
@@ -83,15 +89,13 @@ __forceinline ULONG MixPilotMixRingRead(
         return 0;
 
     ULONG copied = 0;
-    if (InterlockedCompareExchange(&g_MixPilotMixRing.Active, 0, 0) != 0)
-    {
+    if (InterlockedCompareExchange(&g_MixPilotMixRing.Active, 0, 0) == 1) {
         const LONG64 read = InterlockedCompareExchange64(&g_MixPilotMixRing.ReadFrame, 0, 0);
         const LONG64 write = InterlockedCompareExchange64(&g_MixPilotMixRing.WriteFrame, 0, 0);
         const LONG64 available = write > read ? write - read : 0;
         copied = static_cast<ULONG>((available < FrameCount) ? available : FrameCount);
 
-        for (ULONG frame = 0; frame < copied; ++frame)
-        {
+        for (ULONG frame = 0; frame < copied; ++frame) {
             const ULONG index = static_cast<ULONG>((read + frame) % MIXPILOT_MIX_RING_CAPACITY_FRAMES) * 2;
             Destination[frame * 2] = g_MixPilotMixRing.Samples[index];
             Destination[frame * 2 + 1] = g_MixPilotMixRing.Samples[index + 1];
@@ -100,6 +104,6 @@ __forceinline ULONG MixPilotMixRingRead(
     }
 
     if (copied < FrameCount)
-        RtlZeroMemory(Destination + copied * 2, (FrameCount - copied) * 4);
+        RtlZeroMemory(Destination + copied * 2, (FrameCount - copied) * sizeof(SHORT));
     return copied;
 }
