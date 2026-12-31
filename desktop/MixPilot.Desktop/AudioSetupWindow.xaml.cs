@@ -15,6 +15,20 @@ public partial class AudioSetupWindow : Window
     private readonly DispatcherTimer _statusTimer;
     private int? _lastLoggedAudioError;
 
+    // This order is part of the native audio-host ABI: channels 0..4 feed
+    // GAME/CHAT/MEDIA/AUX1/AUX2; channel 5 is the physical MIC.
+    private static readonly (string ChannelId, string EndpointName)[] VirtualRenderRoutes =
+    [
+        ("game", "MixPilot GAME"),
+        ("chat", "MixPilot CHAT"),
+        ("media", "MixPilot MEDIA"),
+        ("aux1", "MixPilot AUX 1"),
+        ("aux2", "MixPilot AUX 2")
+    ];
+
+    private static readonly string[] ExpectedChannelOrder =
+        ["game", "chat", "media", "aux1", "aux2", "mic"];
+
     public AudioSetupWindow(
         MixerState state, MixerStateStore store, NativeAudioEngine engine, MixBusTransport mixBusTransport)
     {
@@ -68,13 +82,19 @@ public partial class AudioSetupWindow : Window
             CaptureDeviceBox.SelectedItem = Pick(physicalCaptureDevices, _state.CaptureDeviceId);
             RenderDeviceBox.SelectedItem = Pick(physicalRenderDevices, _state.RenderDeviceId);
 
-            // Match endpoints created by the MixPilot virtual driver by their
-            // stable friendly names, retaining saved IDs when the driver is absent.
-            foreach (var channel in _state.Channels.Take(5))
+            // Match the five virtual endpoints by stable channel IDs rather than
+            // relying on whatever order the WPF collection happens to have.
+            foreach (var route in VirtualRenderRoutes)
             {
-                var expectedName = $"MixPilot {channel.Name}";
+                var channel = FindChannel(route.ChannelId);
+                if (channel is null)
+                {
+                    AppLog.Error("Audio routing", $"Mixer state is missing the {route.ChannelId} strip.");
+                    continue;
+                }
+
                 var endpoint = allRenderDevices.FirstOrDefault(x =>
-                    string.Equals(x.Name, expectedName, StringComparison.OrdinalIgnoreCase));
+                    string.Equals(x.Name, route.EndpointName, StringComparison.OrdinalIgnoreCase));
                 if (endpoint is not null &&
                     !string.Equals(channel.AudioDeviceId, endpoint.Id, StringComparison.OrdinalIgnoreCase))
                     _store.UpdateChannelAudioDevice(channel.Id, endpoint.Id);
@@ -99,6 +119,29 @@ public partial class AudioSetupWindow : Window
         ?? devices.FirstOrDefault(x => x.IsDefault)
         ?? devices.FirstOrDefault();
 
+    private ChannelState? FindChannel(string id) =>
+        _state.Channels.FirstOrDefault(x =>
+            string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    private bool HasExpectedChannelOrder()
+    {
+        if (_state.Channels.Count != ExpectedChannelOrder.Length)
+            return false;
+
+        for (var index = 0; index < ExpectedChannelOrder.Length; index++)
+        {
+            if (!string.Equals(_state.Channels[index].Id, ExpectedChannelOrder[index],
+                    StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        return true;
+    }
+
+    private string?[] GetVirtualRenderDeviceIds() =>
+        VirtualRenderRoutes.Select(route => FindChannel(route.ChannelId)?.AudioDeviceId)
+            .Select(id => string.IsNullOrWhiteSpace(id) ? null : id)
+            .ToArray();
+
     private void Start_Click(object sender, RoutedEventArgs e)
     {
         if (CaptureDeviceBox.SelectedItem is not AudioEndpoint capture ||
@@ -108,14 +151,18 @@ public partial class AudioSetupWindow : Window
             return;
         }
 
+        if (!HasExpectedChannelOrder())
+        {
+            const string message = "The mixer channel order does not match the native audio routing contract. Audio was not started.";
+            StatusText.Text = message;
+            AppLog.Error("Audio routing", message);
+            return;
+        }
+
         try
         {
             _store.UpdateAudioDevices(capture.Id, render.Id);
-            var loopbackIds = _state.Channels.Take(5)
-                .Select(channel => string.IsNullOrWhiteSpace(channel.AudioDeviceId)
-                    ? null
-                    : channel.AudioDeviceId)
-                .ToArray();
+            var loopbackIds = GetVirtualRenderDeviceIds();
             // The transport reads the native host handle; stop it before replacing that host.
             _mixBusTransport.Stop();
             _engine.StartPhysicalAudio(capture.Id, render.Id, loopbackIds);
@@ -177,12 +224,14 @@ public partial class AudioSetupWindow : Window
         {
             StatusText.Text = $"Running · {status.SampleRate} Hz · capture buffer {status.CaptureBufferFrames} frames · render buffer {status.RenderBufferFrames} frames.";
             var activeLoopbacks = System.Numerics.BitOperations.PopCount(status.LoopbackActiveMask);
-            var routeSummary = string.Join(" · ", _state.Channels.Take(5).Select((channel, index) =>
+            var routeSummary = string.Join(" · ", VirtualRenderRoutes.Select((route, index) =>
             {
+                var channel = FindChannel(route.ChannelId);
                 var active = (status.LoopbackActiveMask & (1u << index)) != 0;
-                var configured = !string.IsNullOrWhiteSpace(channel.AudioDeviceId);
+                var configured = !string.IsNullOrWhiteSpace(channel?.AudioDeviceId);
                 var routeState = active ? "ACTIVE" : configured ? "INACTIVE" : "NOT FOUND";
-                return $"{channel.Name}: {routeState}";
+                var displayName = route.EndpointName["MixPilot ".Length..];
+                return $"{displayName}: {routeState}";
             }));
             var micState = string.IsNullOrWhiteSpace(_state.CaptureDeviceId)
                 ? "MIC: NOT CONFIGURED"
