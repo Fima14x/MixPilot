@@ -17,7 +17,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Verify a successful Windows x64 Actions build, WPF publish and ZIP artifact upload.
 - [x] Download and inspect the Windows ZIP payload; confirm the app EXE, managed DLL and native DLL are x64.
 - [ ] Launch the app and verify device enumeration/audio setup on a Windows test machine.
-- [ ] Verify Android Actions build and APK on a physical phone.
+- [x] Verify Android Actions APK build and artifact upload in CI.
+- [ ] Install the APK on a physical phone and test pairing, control updates and reconnect after Wi-Fi loss.
 - [x] Make local Windows build fail closed when either the app executable or native audio DLL is missing.
 - [x] Add persistent startup, audio-host, transport and settings diagnostics under `%LocalAppData%\MixPilot\logs\`.
 - [x] Bound unauthenticated LAN client concurrency and reject oversized JSON command lines.
@@ -28,7 +29,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Native Core Audio render/capture endpoint enumeration API.
 - [x] Device ID, friendly name, Windows state and default marker in native API.
 - [x] WPF P/Invoke wrapper for the endpoint catalog.
-- [ ] Windows CI build/test confirms ABI layout and endpoint enumeration.
+- [x] Windows CI compiles the Core Audio enumeration ABI and native tests.
+- [ ] Verify actual endpoint enumeration and device IDs on a Windows machine.
 - [x] Connect catalog to device settings and persist physical device IDs.
 
 ## Milestone 2 — Physical WASAPI audio host
@@ -44,7 +46,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Bounded SPSC MIX BUS FIFO and native read API for background transport.
 - [x] Background desktop-to-driver MIX transport source implemented; Windows runtime delivery still needs validation.
 - [ ] Sample rate / channel format negotiation and conversion.
-- [ ] Buffer-size management, latency/dropout meters and error diagnostics.
+- [ ] Buffer-size management, latency/dropout meters and real-device diagnostics.
 - [ ] Device loss, reconnect and service lifecycle recovery.
 - [ ] Tests on real Windows audio hardware.
 
@@ -84,7 +86,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [ ] Service lifecycle independent of WPF and Android connectivity.
 - [ ] Safe settings migration, atomic persistence and recovery from corrupt settings.
 - [ ] Profiles / saved mixer snapshots.
-- [ ] Resilient Android reconnect and full state synchronization.
+- [x] Add Android reconnect with bounded retry backoff and periodic state heartbeat; CI APK build passes.
+- [ ] Verify phone pairing, slider response and Wi-Fi reconnect on a physical device.
 - [ ] Secure device pairing, authentication and encrypted LAN transport.
 - [ ] Installer, upgrade, repair, rollback and uninstall tested from a clean system.
 - [ ] Real Windows hardware integration matrix and stress tests.

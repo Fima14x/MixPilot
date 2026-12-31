@@ -36,15 +36,14 @@ Build and validation status
 An independent GitHub Actions workflow now restores the pinned WDK/SDK
 NuGet packages and successfully builds the x64 ACX solution using Visual Studio 2026.
 The project uses the current WDK 10.0.28000.3231 package set and ACX 1.1 /
-KMDF 1.31. The successful run on commit `925350e` produced `MixPilotAcx.sys`, INF,
-CAT and PDB. The SYS is AMD64/x64, 54,272 bytes, SHA256
-`c7564e453bfd749532f42a52312a5c7c70404a8909894e29b8d7fb403c2478df`.
-The WDK Signability test completed. All five PowerShell helpers passed the
-Windows runner's AST syntax check. The CI package is unsigned and is not
-installed by the workflow. The artifact includes `Manifest.json` with SHA256
-hashes for the driver files.
-
-Build artifact: https://github.com/Fima14x/MixPilot/actions/runs/52933333445
+KMDF 1.31. The latest successful workflow on branch head `07196c4` is
+[run 52940153012](https://github.com/Fima14x/MixPilot/actions/runs/52940153012).
+Its artifact `18319368655` contains `MixPilotAcx.sys`, INF, CAT, PDB and
+the VM-only helpers. The SYS is AMD64/x64, 54,272 bytes, SHA256
+`68899CADB226FBA7B005E648A1AE23497C8C3905988D6A2BD0B6EC3B76ABACCF`.
+All SYS/INF/CAT/PDB hashes were checked against `Manifest.json`; the
+WDK Signability test and PowerShell helper AST validation succeeded.
+The package is unsigned and has not been installed.
 
 
 Test-only VM installation helpers

@@ -36,19 +36,21 @@ The ACX driver has now completed its first successful x64 WDK build: CI produced
 
 ## CI status — 2026-12-31
 
-Latest verified implementation head before diagnostics hardening: `ad3ccc5` (`feature/windows-cloud-build`).
+Latest verified implementation head: `07196c4` (`feature/windows-cloud-build`), checked on 2026-12-31.
 
-- Windows x64 workflow: successful. Latest artifact [MixPilot-Windows-x64](https://github.com/Fima14x/MixPilot/actions/runs/52935539537), artifact ID `18317567035`. Its nested ZIP was downloaded and inspected: `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll` are all AMD64/x64 PE files.
-- Portable C++ engine/API tests: successful on the same branch head. [Actions run](https://github.com/Fima14x/MixPilot/actions/runs/52935539547).
-- ACX/WDK x64 workflow: successful. [Actions run](https://github.com/Fima14x/MixPilot/actions/runs/52935539564), artifact ID `18317388887`. The package contains SYS/INF/CAT/PDB; every file hash matches `Manifest.json`.
-- The ACX package remains unsigned and has not been installed or runtime-tested. A successful WDK build does not prove that the endpoints enumerate or carry real audio.
-- The Android build workflow is configured to run for pull requests touching `mobile/android/**`; check its result before release.
-- Portable C++ tests: https://github.com/Fima14x/MixPilot/actions/runs/52934125121.
-- The ACX package contains `Manifest.json` with SHA256 entries for SYS/INF/CAT/PDB and the four VM test helper scripts.
+- Windows x64 build and native tests: [run 52940153093](https://github.com/Fima14x/MixPilot/actions/runs/52940153093), successful. Artifact `18318413246` (`MixPilot-Windows-x64`) downloaded and inspected; `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll` are all AMD64/x64 PE files.
+- Portable C++ engine/API tests: [run 52940153055](https://github.com/Fima14x/MixPilot/actions/runs/52940153055), successful.
+- ACX/WDK x64 build and PowerShell helper syntax validation: [run 52940153012](https://github.com/Fima14x/MixPilot/actions/runs/52940153012), successful. Artifact `18319368655`; SYS/INF/CAT/PDB SHA256 values all match `Manifest.json`. INF contains all six expected friendly names.
+- Android APK build: [run 52940152998](https://github.com/Fima14x/MixPilot/actions/runs/52940152998), successful. Artifact `18318907815`, `app-debug.apk` (860,014 bytes).
+- These builds validate compilation and packaging, not physical audio behavior. The driver remains unsigned and has not been installed; no VM endpoint/runtime or phone-on-Wi-Fi audio tests have been performed.
+- The Android client now reconnects automatically with bounded backoff and requests a state snapshot every five seconds. This is CI-built but still needs physical phone verification.
+- Windows app artifact downloaded and inspected; native DLL is present and x64. ACX manifest files verified by SHA256.
 
 Desktop diagnostics are written to `%LocalAppData%\MixPilot\logs\mixpilot-YYYYMMDD.log`. When reporting a startup/audio error, attach the current log (remove any personal details first).
 
-The ACX artifact includes VM-only test signing, installation, six-endpoint enumeration and removal helpers plus a SHA256 manifest. All five PowerShell scripts passed AST parsing on the Windows runner. The driver package is **unsigned and not installed**; successful compilation does not yet verify endpoint enumeration, real loopback audio, MIX recording in OBS/Discord, transport latency or recovery. Test installation must happen in a disposable Windows VM or dedicated test machine, not on a daily-use PC.
+The ACX artifact includes VM-only test signing, installation, six-endpoint enumeration and removal helpers plus a SHA256 manifest.
+
+The application diagnostics log is stored at `%LocalAppData%\MixPilot\logs\mixpilot-YYYYMMDD.log`; open it from the desktop app with **OPEN LOGS**. All five PowerShell scripts passed AST parsing on the Windows runner. The driver package is **unsigned and not installed**; successful compilation does not yet verify endpoint enumeration, real loopback audio, MIX recording in OBS/Discord, transport latency or recovery. Test installation must happen in a disposable Windows VM or dedicated test machine, not on a daily-use PC.
 
 VST/VST3 hosting is explicitly outside the current project scope.
 

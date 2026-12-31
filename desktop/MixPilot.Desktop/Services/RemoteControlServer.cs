@@ -97,10 +97,12 @@ public sealed class RemoteControlServer : IAsyncDisposable
                 await session.SendAsync(new { type = "auth_error", message = "Too many connected devices" }, _jsonOptions);
                 return;
             }
+            // Complete the authentication response before registering the client
+            // for broadcasts, so a concurrent state change cannot precede auth_ok.
+            await session.SendAsync(new { type = "auth_ok", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
             authenticated = true;
             _clients[id] = session;
             ClientCountChanged?.Invoke(_clients.Count);
-            await session.SendAsync(new { type = "auth_ok", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
 
             while (!cancellationToken.IsCancellationRequested)
             {
@@ -207,7 +209,10 @@ public sealed class RemoteControlServer : IAsyncDisposable
     private void BroadcastState()
     {
         var message = JsonSerializer.Serialize(new { type = "state", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
-        foreach (var session in _clients.Values) _ = session.SendTextAsync(message);
+        // Never build an unbounded semaphore-wait queue when a LAN client is
+        // slow. A busy client skips this intermediate snapshot and obtains the
+        // latest state from its periodic get_state heartbeat.
+        foreach (var session in _clients.Values) session.TrySendText(message);
     }
 
     private static string ReadString(JsonElement root, string name) =>
@@ -264,18 +269,35 @@ public sealed class RemoteControlServer : IAsyncDisposable
 
         public async Task SendTextAsync(string json)
         {
-            var entered = false;
+            await _sendLock.WaitAsync();
+            try { await WriteTextCoreAsync(json); }
+            finally { _sendLock.Release(); }
+        }
+
+        public void TrySendText(string json)
+        {
+            if (!_sendLock.Wait(0))
+                return;
+            _ = SendTextLockedAsync(json);
+        }
+
+        private async Task SendTextLockedAsync(string json)
+        {
+            try { await WriteTextCoreAsync(json); }
+            finally { _sendLock.Release(); }
+        }
+
+        private async Task WriteTextCoreAsync(string json)
+        {
             try
             {
-                await _sendLock.WaitAsync();
-                entered = true;
                 var bytes = Encoding.UTF8.GetBytes(json + "\n");
                 await _stream.WriteAsync(bytes);
                 await _stream.FlushAsync();
             }
             catch (IOException) { }
+            catch (SocketException) { }
             catch (ObjectDisposedException) { }
-            finally { if (entered) _sendLock.Release(); }
         }
 
         public void Dispose() => _tcp.Dispose();

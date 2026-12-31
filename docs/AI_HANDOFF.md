@@ -2,7 +2,7 @@
 
 > Implementation history and current verified status — 2026-12-31. The newest status section takes precedence over earlier snapshots below.
 
-## Current verified status — 2026-12-31, branch head `b017c91`
+## Current verified status — 2026-12-31, branch head `07196c4`
 
 Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1.
 
@@ -21,18 +21,19 @@ Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1.
 - `8ba4345` — corrected local PowerShell script paths in driver instructions.
 - `b017c91` — refreshed docs with current verification and VM-test boundaries.
 
-### Verified Actions — all succeeded on `b017c9140d869a663cdd8e3d744e3892e6ba602d`
+### Verified Actions — all succeeded on branch head `07196c41654f400224168e2057968bda8c78a717`
 
-- Windows x64 WPF/native package build: https://github.com/Fima14x/MixPilot/actions/runs/52934125273
-- Portable C++ engine/API tests: https://github.com/Fima14x/MixPilot/actions/runs/52934125121
-- ACX/WDK x64 build and PowerShell AST validation: https://github.com/Fima14x/MixPilot/actions/runs/52934125206
+- Windows x64 WPF/native package build: https://github.com/Fima14x/MixPilot/actions/runs/52940153093
+- Portable C++ engine/API tests: https://github.com/Fima14x/MixPilot/actions/runs/52940153055
+- ACX/WDK x64 build and PowerShell AST validation: https://github.com/Fima14x/MixPilot/actions/runs/52940153012
+- Android APK build: https://github.com/Fima14x/MixPilot/actions/runs/52940152998
 
 ACX driver artifact:
-- `MixPilot-ACX-x64`, artifact ID `18315889336`.
-- Downloaded and inspected: `MixPilotAcx.sys` (54,272 bytes), INF, CAT, PDB, README, `Manifest.json` and all four test helpers.
+- `MixPilot-ACX-x64`, artifact ID `18319368655`.
+- Downloaded and inspected: `MixPilotAcx.sys` (54,272 bytes), INF, CAT, PDB, README, `Manifest.json` and all four VM test helpers.
 - PE machine type is `0x8664` (AMD64/x64).
-- SYS SHA256: `443bb024193137d449ee902653009ed345c849b01172950a0744c73036228719`.
-- Manifest contains SHA256 hashes for SYS, INF, CAT and PDB. WDK Signability completed. Package remains unsigned.
+- SYS SHA256: `68899CADB226FBA7B005E648A1AE23497C8C3905988D6A2BD0B6EC3B76ABACCF`.
+- All manifest SHA256 values for SYS, INF, CAT and PDB match the artifact. WDK Signability completed. Package remains unsigned.
 
 Windows app artifact:
 - `MixPilot-Windows-x64` from run `52934125273`; build workflow succeeded. App package contents were inspected on the preceding successful run and contain `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll` as AMD64/x64 PE binaries.
@@ -45,6 +46,12 @@ Windows app artifact:
 - `Test-Remove.ps1`: removes the root device, optionally removes Driver Store package and local certificate (including exported `.cer` file), and disables TESTSIGNING last.
 - All five PowerShell scripts passed AST parsing on the Windows runner.
 - DevGen and SignTool are not redistributed. The helpers refuse non-VM physical hosts by default; only use them in a disposable Windows 11 22H2+ VM or a dedicated driver test machine.
+
+### Additional verified artifacts
+
+- Windows ZIP artifact ID `18318413246`: inner ZIP contains the app EXE, managed DLL and native DLL; each is x64/AMD64.
+- Android APK artifact ID `18318907815`: `app-debug.apk`, 860,014 bytes, SHA256 `ad86977f2cf4f9507a54bc6acc11d1e1cf838927d08754445433be47bf6abbb0`.
+- Desktop daily log path: `%LocalAppData%\MixPilot\logs\mixpilot-YYYYMMDD.log`, accessible from the desktop **OPEN LOGS** button.
 
 ### Important validation boundary
 
