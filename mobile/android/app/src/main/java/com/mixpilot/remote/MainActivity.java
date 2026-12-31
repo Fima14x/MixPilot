@@ -36,6 +36,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public final class MainActivity extends Activity {
     private static final int BG = Color.rgb(242, 244, 247);
@@ -46,12 +48,14 @@ public final class MainActivity extends Activity {
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final ExecutorService sendIo = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor();
     private final List<ChannelStrip> strips = new ArrayList<>();
     private Socket socket;
     private BufferedWriter writer;
     private String host = "";
     private String pairCode = "";
     private volatile boolean connected = false;
+    private volatile boolean connecting = false;
     private volatile boolean manualDisconnect = false;
     private boolean applyingState = false;
 
@@ -73,6 +77,10 @@ public final class MainActivity extends Activity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         buildUi();
         hostInput.setText(getPreferences(Context.MODE_PRIVATE).getString("host", ""));
+        // Keep the LAN session active and detect a broken Wi-Fi path quickly.
+        heartbeat.scheduleAtFixedRate(() -> {
+            if (connected) sendCommand(json("get_state"));
+        }, 4, 5, TimeUnit.SECONDS);
     }
 
     private void buildUi() {
@@ -118,7 +126,10 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams connectLp = new LinearLayout.LayoutParams(dp(96), dp(38));
         connectLp.leftMargin = dp(6);
         header.addView(connectButton, connectLp);
-        connectButton.setOnClickListener(v -> { if (connected) disconnectUi(); else connectFromFields(); });
+        connectButton.setOnClickListener(v -> {
+            if (connected || connecting) disconnectUi();
+            else connectFromFields();
+        });
 
         channelArea = new LinearLayout(this);
         channelArea.setOrientation(LinearLayout.HORIZONTAL);
@@ -472,66 +483,120 @@ public final class MainActivity extends Activity {
         host = enteredHost;
         pairCode = enteredCode;
         manualDisconnect = false;
+        connecting = true;
         statusText.setText("Connecting…");
-        connectButton.setEnabled(false);
+        connectButton.setText("CANCEL");
+        connectButton.setEnabled(true);
         getPreferences(Context.MODE_PRIVATE).edit().putString("host", host).apply();
         io.execute(() -> connectSocket(host, pairCode));
     }
 
     private void connectSocket(String address, String code) {
-        Socket newSocket = new Socket();
-        try {
-            newSocket.connect(new InetSocketAddress(address, 8766), 4000);
-            newSocket.setKeepAlive(true);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(newSocket.getInputStream(), StandardCharsets.UTF_8));
-            BufferedWriter newWriter = new BufferedWriter(new OutputStreamWriter(newSocket.getOutputStream(), StandardCharsets.UTF_8));
-            synchronized (this) { socket = newSocket; writer = newWriter; }
-            sendRaw(new JSONObject().put("type", "auth").put("code", code));
-            String first = reader.readLine();
-            if (first == null) throw new IOException("PC closed the connection");
-            JSONObject response = new JSONObject(first);
-            if (!"auth_ok".equals(response.optString("type"))) throw new IOException(response.optString("message", "Pairing failed"));
-            connected = true;
-            JSONObject initialState = response.getJSONObject("state");
-            runOnUiThread(() -> {
-                statusText.setText("Connected · " + address);
-                connectButton.setText("DISCONNECT");
-                hostInput.setVisibility(View.GONE);
-                codeInput.setVisibility(View.GONE);
-                connectButton.setEnabled(true);
-                try { renderState(initialState); } catch (JSONException e) { statusText.setText("Invalid state received"); }
-            });
-            String line;
-            while ((line = reader.readLine()) != null) {
-                JSONObject message = new JSONObject(line);
-                if ("state".equals(message.optString("type"))) {
-                    JSONObject nextState = message.getJSONObject("state");
-                    runOnUiThread(() -> {
-                        try { renderState(nextState); } catch (JSONException ignored) { }
-                    });
+        int retrySeconds = 1;
+        while (!manualDisconnect) {
+            Socket newSocket = new Socket();
+            try {
+                newSocket.connect(new InetSocketAddress(address, 8766), 4000);
+                newSocket.setKeepAlive(true);
+                newSocket.setTcpNoDelay(true);
+                BufferedReader reader = new BufferedReader(new InputStreamReader(newSocket.getInputStream(), StandardCharsets.UTF_8));
+                BufferedWriter newWriter = new BufferedWriter(new OutputStreamWriter(newSocket.getOutputStream(), StandardCharsets.UTF_8));
+                synchronized (this) { socket = newSocket; writer = newWriter; }
+                sendRaw(new JSONObject().put("type", "auth").put("code", code));
+                String first = reader.readLine();
+                if (first == null) throw new IOException("PC closed the connection");
+                JSONObject response = new JSONObject(first);
+                if (!"auth_ok".equals(response.optString("type"))) {
+                    if ("auth_error".equals(response.optString("type")))
+                        throw new PairingException(response.optString("message", "Pairing failed"));
+                    throw new IOException("Invalid authentication response");
                 }
+
+                connected = true;
+                connecting = false;
+                retrySeconds = 1;
+                JSONObject initialState = response.getJSONObject("state");
+                runOnUiThread(() -> {
+                    statusText.setText("Connected · " + address);
+                    connectButton.setText("DISCONNECT");
+                    hostInput.setVisibility(View.GONE);
+                    codeInput.setVisibility(View.GONE);
+                    connectButton.setEnabled(true);
+                    try { renderState(initialState); } catch (JSONException e) { statusText.setText("Invalid state received"); }
+                });
+
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    JSONObject message = new JSONObject(line);
+                    if ("state".equals(message.optString("type"))) {
+                        JSONObject nextState = message.getJSONObject("state");
+                        runOnUiThread(() -> {
+                            try { renderState(nextState); } catch (JSONException ignored) { }
+                        });
+                    }
+                }
+                throw new IOException("Connection closed");
+            } catch (PairingException ex) {
+                connected = false;
+                connecting = false;
+                closeSocket();
+                if (manualDisconnect) return;
+                runOnUiThread(() -> {
+                    statusText.setText("Pairing failed · " + ex.getMessage());
+                    connectButton.setText("CONNECT");
+                    connectButton.setEnabled(true);
+                    hostInput.setVisibility(View.VISIBLE);
+                    codeInput.setVisibility(View.VISIBLE);
+                    renderEmptyChannels();
+                });
+                return;
+            } catch (Exception ex) {
+                try { newSocket.close(); } catch (IOException ignored) { }
+                closeSocket();
+                if (manualDisconnect) break;
+
+                connected = false;
+                connecting = true;
+                final int waitSeconds = retrySeconds;
+                runOnUiThread(() -> {
+                    if (manualDisconnect) return;
+                    statusText.setText("Connection lost · retrying in " + waitSeconds + "s");
+                    connectButton.setText("CANCEL");
+                    connectButton.setEnabled(true);
+                    hostInput.setVisibility(View.VISIBLE);
+                    codeInput.setVisibility(View.VISIBLE);
+                    renderEmptyChannels();
+                });
+
+                try {
+                    Thread.sleep(waitSeconds * 1000L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                retrySeconds = Math.min(5, retrySeconds * 2);
             }
-            throw new IOException("Connection closed");
-        } catch (Exception ex) {
-            boolean shouldNotify = !manualDisconnect;
-            closeSocket();
-            if (!shouldNotify) return;
-            runOnUiThread(() -> {
-                statusText.setText("Disconnected · " + ex.getMessage());
-                connectButton.setText("CONNECT");
-                connectButton.setEnabled(true);
-                hostInput.setVisibility(View.VISIBLE);
-                codeInput.setVisibility(View.VISIBLE);
-                renderEmptyChannels();
-            });
         }
+
+        connected = false;
+        connecting = false;
+    }
+
+    private static final class PairingException extends Exception {
+        PairingException(String message) { super(message); }
     }
 
     private void sendCommand(JSONObject command) {
         if (!connected) return;
         sendIo.execute(() -> {
             try { sendRaw(command); }
-            catch (Exception ex) { runOnUiThread(() -> statusText.setText("Send failed: " + ex.getMessage())); }
+            catch (Exception ex) {
+                closeSocket();
+                runOnUiThread(() -> {
+                    if (!manualDisconnect)
+                        statusText.setText("Connection lost · reconnecting…");
+                });
+            }
         });
     }
 
@@ -548,6 +613,7 @@ public final class MainActivity extends Activity {
 
     private void disconnectUi() {
         manualDisconnect = true;
+        connecting = false;
         closeSocket();
         statusText.setText("Not connected");
         connectButton.setText("CONNECT");
@@ -601,6 +667,7 @@ public final class MainActivity extends Activity {
         closeSocket();
         io.shutdownNow();
         sendIo.shutdownNow();
+        heartbeat.shutdownNow();
         super.onDestroy();
     }
 }
