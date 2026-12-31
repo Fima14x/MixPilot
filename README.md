@@ -26,7 +26,15 @@ For the Android remote, install JDK 17+, Android SDK Platform 36 and Gradle 9.3.
 
 ## Current limitations — important
 
-This is an active development build, not yet a usable system audio driver/mixer. The native app, phone control and DSP core are implemented, but **WASAPI capture/render, per-app routing, Windows virtual playback/recording endpoints and the SysVAD-derived driver are not connected yet**. The DSP currently processes caller-supplied float buffers; it does not yet receive Windows audio. VST3 hosting is planned after the device/driver transport is stable. Do not select MixPilot as a Windows playback or recording device yet.
+This is still an engineering build, not a validated release. The source now contains:
+- A shared-mode WASAPI host that captures a physical microphone and up to five virtual-endpoint loopback sources, processes six strips through the C++ DSP, and renders HEADPHONES BUS to a selected physical output.
+- An ACX 1.1/KMDF driver source with five render circuits and a real MixPilot MIX capture circuit.
+- A bounded kernel SPSC packet ring, a versioned WDF IOCTL producer, and a desktop background worker that transfers MIX BUS frames to the capture endpoint.
+- Native Android and WPF control surfaces; phone/network connectivity is not part of the audio path.
+
+The driver and desktop transport changes are source-level and have **not yet passed a WDK build, driver installation or runtime endpoint tests**. The five virtual render circuits and capture endpoint must be installed and verified on Windows before they can be used by games, Discord or OBS. The render/loopback route, kernel/user transport latency, long-duration clock drift, device-loss recovery and clean installation/uninstallation still require integration testing. Do not install an unverified test driver on a daily-use PC.
+
+VST/VST3 hosting is explicitly outside the current project scope.
 
 ## Project layout
 

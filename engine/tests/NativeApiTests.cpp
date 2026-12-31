@@ -97,6 +97,12 @@ int main() {
     near(mixL.back(), 0.125F, "native MIX send is applied after smoothing settles");
     near(hpR.back(), -0.25F, "native headphone send is independent");
 
+    // The first block includes the initial fader transition. The master peak
+    // meter reports the maximum of each block, so read another settled block
+    // before comparing its value with the steady-state send.
+    require(mp_engine_process(engine, left, right, 1, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames) == 1,
+            "native process continues after the first block");
+
     MP_MeterValues meters{};
     mp_engine_get_meters(engine, 0, &meters);
     near(meters.input_peak, 0.25F, "input meter updated");

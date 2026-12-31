@@ -36,7 +36,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [ ] Real-device long-duration drift and sample-rate stress testing.
 - [ ] Automatic device-loss detection, re-enumeration and restart/recovery.
 - [x] Bounded SPSC MIX BUS FIFO and native read API for background transport.
-- [ ] Background driver transport and delivery to the virtual capture endpoint.
+- [x] Background desktop-to-driver MIX transport source implemented; Windows runtime delivery still needs validation.
 - [ ] Sample rate / channel format negotiation and conversion.
 - [ ] Buffer-size management, latency/dropout meters and error diagnostics.
 - [ ] Device loss, reconnect and service lifecycle recovery.
@@ -47,11 +47,12 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Research and select maintained driver architecture: ACX 1.1 on KMDF using the current Microsoft AudioCodec sample as the baseline.
 - [x] Add an ACX 1.1/KMDF source scaffold for five distinct GAME/CHAT/MEDIA/AUX render circuits and matching INF interfaces.
 - [ ] Build/validate the ACX driver with WDK and verify all five endpoints enumerate in Windows.
-- [ ] One actual virtual capture endpoint: MIX (after transport exists).
+- [x] ACX MIX capture circuit and INF endpoint source implemented; WDK build and runtime validation pending.
 - [x] Native SPSC MIX BUS ring and read API.
-- [ ] Background driver-to-user-mode transport with packet timing, back-pressure and recovery.
+- [x] Background desktop-to-driver packet transport source with bounded packets and acceptance counts.
+- [ ] Packet timing, driver back-pressure recovery and sustained clock-drift validation.
 - [ ] Connect each virtual render stream to the matching C++ engine input.
-- [ ] Connect MIX BUS to the virtual capture endpoint.
+- [x] Connect MIX BUS to the virtual capture endpoint in source (native FIFO → desktop worker → IOCTL → kernel ring → ACX packet callback); runtime validation pending.
 - [ ] Test independent playback endpoint selection in actual applications/games.
 - [ ] Driver package, install/update/repair/uninstall and rollback.
 - [ ] Test-signed driver validation in a disposable Windows VM or dedicated test machine.
@@ -91,4 +92,4 @@ A compiling EXE/APK, UI controls, device names, or DSP unit tests alone do not s
 
 ## Driver implementation decision
 
-The selected implementation base is ACX 1.1 / KMDF, pinned to Microsoft Windows-driver-samples commit `bc620750290b6bd463a8168ade5e54255ab9cac7`. The ACX AudioCodec sample was adapted in source to five independent render circuits; its driver project/INF still needs WDK build and runtime validation. Do not expose its sample capture circuit as MixPilot MIX: its default capture path generates a test tone. A real MIX capture endpoint requires the driver transport and packet delivery path first.
+The selected implementation base is ACX 1.1 / KMDF, pinned to Microsoft Windows-driver-samples commit `bc620750290b6bd463a8168ade5e54255ab9cac7`. The source has five independent render circuits plus a MixPilot MIX capture circuit. The MIX packet path uses a bounded nonpaged SPSC ring and a sequential WDF IOCTL queue; a desktop worker submits PCM16 MIX packets without blocking the WASAPI callback. The WDK build, endpoint installation, runtime capture/render behaviour and back-pressure still require validation. The sample's synthetic tone capture path is bypassed by MixPilot's real ring reader.

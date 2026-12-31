@@ -1,48 +1,61 @@
-MixPilot ACX virtual render driver
+MixPilot ACX virtual audio driver
 ===================================
 
-This directory contains a source-level derivative of Microsoft's ACX 1.1 AudioCodec sample. It has not yet been compiled or validated with the WDK,
-pinned to microsoft/Windows-driver-samples commit
-bc620750290b6bd463a8168ade5e54255ab9cac7.
+This directory contains a source-level derivative of Microsoft's ACX 1.1
+AudioCodec sample, pinned to microsoft/Windows-driver-samples commit
+bc620750290b6bd463a8168ade5e54255ab9cac7. Microsoft source files retain their
+copyright notices. The full Microsoft Public License (MS-PL) is included in
+LICENSE-MICROSOFT-MS-PL.txt.
 
-Microsoft source files are retained with their copyright notices. The full
-Microsoft Public License (MS-PL) is included in LICENSE-MICROSOFT-MS-PL.txt.
+Current source implementation
+------------------------------
 
-Implemented in this first driver layer:
-- One ACX/KMDF device with five distinct render circuits.
-- Distinct component GUIDs and circuit names for GAME, CHAT, MEDIA, AUX 1, AUX 2.
-- Five INF render interfaces with independent Windows friendly names.
-- Render packets are accepted as a software sink; the sample's diagnostic WAV
-  persistence is removed from the render packet callback.
-- No synthetic capture endpoint is installed.
+- One ACX/KMDF device creates five distinct render circuits:
+  MixPilot GAME, CHAT, MEDIA, AUX 1 and AUX 2.
+- A sixth ACX capture circuit exposes the live program bus as MixPilot MIX.
+- The MIX capture packet callback reads from a nonpaged, bounded SPSC ring.
+  Missing frames are zero-filled. The callback performs no allocation,
+  file/network I/O, logging or blocking.
+- A sequential WDF device-control queue accepts versioned PCM16 stereo packets
+  through IOCTL_MIXPILOT_WRITE_MIX. It validates packet version, frame count
+  and input/output buffer sizes, then returns the accepted frame count.
+- A device-interface GUID lets the desktop find the transport through SetupAPI.
+  Device access is granted to SYSTEM/admins and the interactive user by INF
+  security settings.
+- The desktop MixBusTransport worker transfers MIX BUS frames from the native
+  FIFO to the driver. This happens off the WASAPI callback thread.
 
-Not implemented yet:
-- The MixPilot MIX virtual microphone/capture endpoint.
-- Kernel/user-mode packet transport for MIX BUS.
-- Production signing, catalog generation, installer and device-loss recovery.
-- Verified Windows WDK/ACX build or hardware validation.
+The transport ring holds up to 48,000 stereo frames (one second at 48 kHz).
+The ring deliberately allows one active ACX capture stream because it is a
+single-producer/single-consumer queue. If the consumer falls behind, newest
+frames are rejected instead of overwriting unread samples.
 
-The capture endpoint in Microsoft's unmodified sample generates a tone when
-wave-file capture is disabled. It is intentionally not registered here; do not
-expose it as the MixPilot MIX bus.
+Build and validation status
+---------------------------
+
+This is source implementation only. The driver has not yet been compiled with
+the WDK or installed and tested. The Windows CI workflow builds the user-mode
+WASAPI engine and WPF app; it does not build the ACX driver.
+
+Still required:
+- Build x64 with the supported WDK / KMDF 1.31 / ACX 1.1 toolchain.
+- Validate the INF and all five render plus MIX capture endpoints on Windows.
+- Confirm Windows shared-mode loopback delivers data from each render endpoint.
+- Verify MixPilot MIX recording in OBS/Discord and check packet underruns,
+  latency, back-pressure and multi-hour clock drift.
+- Test unplug/restart, endpoint removal, installation, repair and rollback.
+- Establish production driver signing and release packaging.
 
 Build requirements:
-- Visual Studio 2022 with the Desktop C++ and Windows Driver development tools.
+- Visual Studio 2022 with Desktop C++ and Windows Driver development tools.
 - Windows Driver Kit with KMDF 1.31 and ACX 1.1 headers/libraries.
 - Build x64 using MixPilotAcx.sln or run Build-Driver.ps1.
 
 Build:
   powershell -ExecutionPolicy Bypass -File .\Build-Driver.ps1 -Configuration Release
 
-This only builds the driver package. It does not sign it or install it. Test
+This builds the driver package only. It does not sign or install it. Test
 kernel drivers in a disposable Windows VM with an appropriate test-signing
 certificate. Do not disable Secure Boot or install an unsigned/test driver on
 a daily-use machine. Production deployment requires an appropriate Microsoft
 driver-signing workflow.
-
-Friendly names are expected to match the WPF endpoint discovery logic:
-  MixPilot GAME
-  MixPilot CHAT
-  MixPilot MEDIA
-  MixPilot AUX 1
-  MixPilot AUX 2

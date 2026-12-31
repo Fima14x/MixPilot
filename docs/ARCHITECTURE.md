@@ -32,10 +32,10 @@ Each strip has independent MIX and HEADPHONES sends. The two stereo buses have s
 
 ## Process boundaries
 
-- Virtual Windows audio driver: creates five render endpoints and one capture endpoint; not implemented yet.
-- Driver/user-mode transport: bounded low-latency packet/ring-buffer transport; not implemented yet.
+- Virtual Windows audio driver: an ACX 1.1/KMDF source derivative defines five render circuits (GAME, CHAT, MEDIA, AUX 1, AUX 2) and a true MIX capture circuit. Its render and capture endpoints are described by the driver INF; source and INF are not yet WDK-build/runtime-validated.
+- Driver/user-mode transport: a bounded nonpaged kernel SPSC ring, versioned buffered IOCTL and sequential WDF queue receive MIX BUS packets. The desktop worker finds the driver's device interface and submits PCM16 packets off the audio callback.
 - Native C++ engine: per-channel DSP, dual-bus summing and meters. A C ABI (`MixPilotNative`) exposes parameter/process calls.
-- WASAPI audio host: event-driven shared-mode physical capture/render path. It captures one physical microphone and up to five optional endpoint loopback streams, routes them to the six strips, processes them in the C++ engine and renders HEADPHONES BUS to physical output. A 48,000-frame SPSC ring accepts MIX BUS blocks and exposes them through a native read API for a future background transport. An initial ACX 1.1/KMDF source scaffold under `driver/acx` now creates five distinct render circuits and INF interfaces. It deliberately omits the sample's synthetic capture path. The WDK project/INF have not yet been built or validated; no MIX capture endpoint or packet transport exists.
+- WASAPI audio host: event-driven shared-mode physical capture/render path. It captures one physical microphone and up to five optional endpoint loopback streams, routes them to the six strips, processes them in the C++ engine and renders HEADPHONES BUS to physical output. A bounded SPSC FIFO exposes MIX BUS frames to the desktop worker. The five optional loopback streams become active only after the ACX render endpoints are successfully installed and enumerated.
 - Windows desktop app: native WPF control surface, state persistence and local TCP control server.
 - Android remote app: native Java Android Views, locked to landscape; no browser, WebView or audio processing.
 
@@ -50,7 +50,7 @@ Each strip has independent MIX and HEADPHONES sends. The two stereo buses have s
 - Channel and bus peak meters.
 - 5 ms audio-thread smoothing for faders, sends, pan, channel mute/enable/solo and bus masters to avoid abrupt gain steps/clicks; this is implemented without callback allocations or mutexes.
 
-The DSP engine processes caller-supplied planar float32 buffers. The event-driven WASAPI worker now captures physical MIC and renders HEADPHONES BUS on a live Windows audio path. Five optional loopback streams are connected to GAME/CHAT/MEDIA/AUX strips but cannot become active until the virtual render endpoints exist. MIX BUS is exposed to a future consumer through a bounded SPSC FIFO and native read API; no Windows capture endpoint is connected yet. Dedicated MIC denoising/noise suppression is not yet implemented.
+The DSP engine processes caller-supplied planar float32 buffers. The event-driven WASAPI worker captures physical MIC plus up to five optional endpoint loopback sources and renders HEADPHONES BUS on a live Windows audio path. The ACX source now includes five render circuits and the MIX capture circuit. MIX BUS travels from the native FIFO through the WPF background worker and a buffered IOCTL into a nonpaged kernel ring, which the ACX capture packet callback drains. This is implemented in source only: the WDK driver and transport have not yet been built or exercised on Windows. Dedicated MIC denoising/noise suppression is not yet implemented.
 
 ## Windows device catalog progress
 
@@ -74,8 +74,8 @@ The audio callback must not allocate, log synchronously, access disk, perform ne
 
 ## Current status
 
-Implemented: WPF/Android control foundations, TCP state synchronization, settings persistence, C++ DSP core/C ABI/tests, click-free DSP control ramps, native Core Audio endpoint catalog, event-driven WASAPI physical MIC→DSP→HEADPHONES path, optional five-source loopback inputs, adaptive FIFO clock correction, MMCSS scheduling, bounded SPSC MIX BUS FIFO/read API, portable tests and Windows/Linux CI workflows.
+Implemented in source: WPF/Android control foundations, TCP state synchronization, settings persistence, C++ DSP core/C ABI/tests, click-free DSP control ramps, native Core Audio endpoint catalog, event-driven WASAPI physical MIC→DSP→HEADPHONES path, optional five-source loopback capture, adaptive FIFO clock correction, MMCSS scheduling, bounded SPSC MIX FIFO, native FIFO read API, five ACX render circuits, ACX MIX capture circuit, sequential WDF packet IOCTL and desktop background MIX transport.
 
-Partially implemented: five ACX render circuits and their INF interfaces exist as source scaffold only; driver build/install/Windows enumeration remain unverified. GAME/CHAT/MEDIA/AUX loopback sources cannot run until endpoints enumerate; MIX BUS has a tested FIFO/read API but no background driver pump or capture endpoint. Not yet implemented: MIX capture endpoint, packet transport, device-loss recovery, hardware drift testing, full MIC noise suppression, production installer/signing and hardware integration validation.
+Not yet verified: successful WDK/ACX build, driver package installation, all six Windows endpoint enumerations, real applications selecting virtual render endpoints, WASAPI loopback data from those endpoints, MIX capture playback/recording, end-to-end latency and clock drift under long runs, device-loss recovery, and clean install/repair/uninstall. The latest CI workflow is building the Windows user-mode application and running portable C++ tests; it does not build the WDK driver. Dedicated MIC denoising/noise suppression and production signing are also outstanding.
 
 A successful desktop EXE build alone is not a functional system mixer.
