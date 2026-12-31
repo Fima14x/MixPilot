@@ -16,6 +16,7 @@ public sealed class MixerStateStore : IDisposable
     private readonly Timer _saveTimer;
     private readonly object _saveLock = new();
     private readonly SynchronizationContext? _uiContext;
+    private string _cachedJson = "{}";
 
     public MixerState State { get; }
     public event Action? Changed;
@@ -30,6 +31,7 @@ public sealed class MixerStateStore : IDisposable
         _filePath = Path.Combine(folder, "state.json");
         State = Load();
         Subscribe();
+        _cachedJson = SerializeState();
         AppLog.Info("Settings", $"State loaded from {_filePath}.");
         _saveTimer = new Timer(_ => QueueSave(), null, Timeout.Infinite, Timeout.Infinite);
     }
@@ -106,6 +108,10 @@ public sealed class MixerStateStore : IDisposable
 
     private void OnChanged()
     {
+        // Publish an immutable JSON snapshot from the UI-owned state. Remote
+        // TCP workers read this string without synchronously invoking the
+        // dispatcher, avoiding UI/network shutdown deadlocks.
+        Volatile.Write(ref _cachedJson, SerializeState());
         _saveTimer.Change(350, Timeout.Infinite);
         Changed?.Invoke();
     }
@@ -137,17 +143,9 @@ public sealed class MixerStateStore : IDisposable
         }
     }
 
-    public string ToJson()
-    {
-        // Remote clients request snapshots from worker threads. Serialize the
-        // mutable WPF-bound state on its owning UI context to avoid races with sliders.
-        if (_uiContext is null || ReferenceEquals(SynchronizationContext.Current, _uiContext))
-            return JsonSerializer.Serialize(State, _jsonOptions);
+    public string ToJson() => Volatile.Read(ref _cachedJson);
 
-        string? snapshot = null;
-        _uiContext.Send(_ => snapshot = JsonSerializer.Serialize(State, _jsonOptions), null);
-        return snapshot ?? throw new InvalidOperationException("The mixer state snapshot could not be created.");
-    }
+    private string SerializeState() => JsonSerializer.Serialize(State, _jsonOptions);
 
     public void UpdateChannel(string id, Action<ChannelState> update)
     {
