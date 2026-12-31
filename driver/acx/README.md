@@ -36,18 +36,17 @@ Build and validation status
 An independent GitHub Actions workflow restores the pinned WDK/SDK NuGet
 packages and builds the x64 ACX solution using Visual Studio 2026.
 The project uses WDK 10.0.28000.3231 with ACX 1.1 / KMDF 1.31.
-The latest successful workflow on code head `29d9cf3` is
-[run 52944299656](https://github.com/Fima14x/MixPilot/actions/runs/52944299656).
-Its artifact `18320844096` contains `MixPilotAcx.sys`, INF, CAT, PDB and
-the VM-only helpers. The SYS is AMD64/x64, 54,272 bytes, SHA256
-`5C221100DBBDAD0451E26008CFC0A115F150280AF039CFFE31BA78A104EDE4B2`.
-All SYS/INF/CAT/PDB hashes match the artifact `Manifest.json`; the
-WDK Signability test and PowerShell helper AST validation succeeded.
-The package is unsigned and has not been installed.
-All SYS/INF/CAT/PDB hashes match the artifact `Manifest.json`; the
-WDK Signability test and PowerShell helper AST validation succeeded.
-The package is unsigned and has not been installed.
 
+Latest verified feature-branch build:
+- Workflow [run 52959023762](https://github.com/Fima14x/MixPilot/actions/runs/52959023762) succeeded.
+- Artifact [MixPilot-ACX-x64, ID 18327791756](https://github.com/Fima14x/MixPilot/actions/runs/52959023762/artifacts/18327791756).
+- WDK x64 compilation, package collection and PowerShell helper AST validation passed.
+
+This confirms compilation and package creation only. The package is unsigned
+and has not been installed or runtime-tested. Endpoint creation, actual
+loopback audio, MIX recording, packet underruns, long-run clock drift and
+install/remove recovery still require a disposable Windows VM or dedicated
+test machine.
 
 Test-only VM installation helpers
 --------------------------------
