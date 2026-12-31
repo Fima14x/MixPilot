@@ -49,7 +49,9 @@ Windows app artifact:
 ### Important validation boundary
 
 CI produced a real x64 `.sys`, checked package signability, parsed test helpers and generated the package manifest. No driver has yet been installed on a Windows machine. No virtual endpoint enumeration, real render loopback, OBS/Discord MIX capture, latency, clock-drift or device-recovery runtime tests have been performed. Next step is to run the supplied scripts in a disposable Windows VM, inspect the endpoint report and SetupAPI log if installation fails, then exercise actual audio routing. Never install this unsigned/test driver on the user's daily PC.
-## Current branch work and CI findings
+## Historical implementation record and earlier CI findings
+
+> Historical notes below document how the first Windows audio host and transport were implemented. The current verified state at the top of this file takes precedence. In particular, the ACX driver now builds in CI and the MIX transport source is implemented; runtime installation and real audio testing are still pending.
 
 Repository: `Fima14x/MixPilot`; working branch: `feature/windows-cloud-build`; pull request: #1 to `main`.
 
@@ -62,16 +64,17 @@ New source work added after the original physical WASAPI host:
 
 CI evidence:
 - On commit `50c18a6`, the Windows runner successfully configured CMake and compiled `MixPilotNative.dll`, `mixpilot_engine_tests.exe`, and `mixpilot_native_tests.exe`. CTest then found a Windows-only stack overflow in `MixerEngineTests.cpp` because six 48k-frame arrays lived on the 1 MB test stack; a separate test expected the master peak meter to ignore the first block's ramp transient.
-- The 48k-frame arrays have now been moved to heap-backed vectors, and `NativeApiTests.cpp` processes a second block before asserting the steady-state master peak. Re-run CI after this change and fix any new failures before declaring the user-mode build clean.
-- The Windows user-mode workflow is separate from `.github/workflows/build-driver.yml`, which restores WDK/SDK packages and attempts the ACX x64 build. Passing the desktop workflow does not establish that the driver compiles or works; driver installation and endpoint testing still require a disposable Windows VM.
+- The 48k-frame arrays were moved to heap-backed vectors, and `NativeApiTests.cpp` processes a second block before asserting the steady-state master peak. These fixes were subsequently confirmed by passing Windows and portable C++ CI runs.
+- The Windows user-mode workflow is separate from `.github/workflows/build-driver.yml`, which restores WDK/SDK packages and successfully builds the ACX x64 driver. Passing either build workflow does not establish runtime operation; installation and endpoint testing still require a disposable Windows VM.
 - Do not claim runtime success until all five render endpoints, the MIX capture endpoint, per-endpoint loopback input and the MIX packet path have been verified on Windows.
 
-Next engineering priorities:
-1. Get both Windows CTest suites green, then get the WPF project through `dotnet publish` and package verification.
-2. Build the ACX driver with the supported WDK/KMDF/ACX toolchain; resolve INF/driver build issues and test-sign only in a disposable VM.
-3. Verify that every render circuit enumerates and WASAPI loopback captures its actual application stream; verify MixPilot MIX can be recorded by OBS/Discord.
-4. Measure latency, underruns, back-pressure and long-duration clock drift; add endpoint-removal and restart recovery.
-5. Finish remaining product items: real device installation/update/uninstall workflow, reliable settings/profile migration, secure pairing, Android reconnection and release acceptance testing.
+Next engineering priorities (current, supersedes earlier task ordering):
+1. Validate local test signing, `ROOT\\MixPilotAudio` creation and all six AudioEndpoint registrations in a disposable Windows 11 22H2+ VM using the scripts in the latest ACX artifact.
+2. If endpoint installation fails, inspect `MixPilot-TestInstall.json`, the copied SetupAPI log tail and device problem codes; fix the INF/ACX PnP lifecycle rather than masking the error.
+3. Once endpoints enumerate, test each GAME/CHAT/MEDIA/AUX playback device independently and verify WASAPI loopback reaches its matching DSP strip.
+4. Test physical MIC → DSP → HEADPHONES and MIX BUS → MixPilot MIX capture from an actual client such as OBS/Discord; verify the buses are independent.
+5. Measure end-to-end latency, packet underruns, back-pressure, long-duration clock drift, device removal/restart and repeated D0/PrepareHardware/ReleaseHardware cycles.
+6. Finish robust device-loss recovery, Windows installer/update/repair/uninstall, signing/release packaging, Android reconnect/security and remaining DSP controls.
 
 Audio path in source currently intended:
 `physical MIC + 5 WASAPI loopback sources → six DSP strips → MIX BUS + HEADPHONES BUS`.
@@ -95,8 +98,8 @@ The immediate priority is correctness and real audio functionality. Keep the exi
 - Working branch at the time this note was written: `feature/windows-cloud-build`
 - The Windows cloud-build workflow was added in commit `37c1832b1c78cd93d6481f19a9a7e71d619833f4`.
 - The repository contains a Windows workflow at `.github/workflows/build-windows.yml` and an Android workflow at `.github/workflows/build-android.yml`. The Windows workflow now uses a branch-scoped concurrency group to cancel superseded runs.
-- A Windows build workflow run and a PR-triggered run were visible for the branch; both were still reported as `queued` at the last status inspection (2026-12-30 22:24 UTC). Re-check current Actions status before relying on them. No successful Windows build or downloadable Windows artifact had been verified at that point.
-- The branch was associated with pull request #1 in the Actions run metadata. Re-check the PR before assuming its current state.
+- Initial Windows workflows were queued on 2026-12-30; that historical state was superseded by later successful Windows, C++ and ACX runs documented at the top of this file.
+- The branch has PR #1 open against `main`; re-check mergeability and current Actions state before assuming it remains current.
 - Root `AGENTS.md` points future agents to this handoff and the full implementation prompt.
 
 Always inspect the latest default branch, active branch, commits, PR, and Actions runs before making changes. The state above can become stale.
@@ -137,16 +140,16 @@ Files:
 - `engine/include/MixPilotNative.h` (extended)
 - `desktop/MixPilot.Desktop/Services/WindowsAudioDevices.cs`
 
-The native DLL exposes Core Audio endpoint snapshot enumeration for render and capture flows, returning endpoint ID, friendly name, state flags and default marker. The WPF service wrapper marshals the endpoint data through P/Invoke. The catalog is wired to `AudioSetupWindow.xaml(.cs)`. The window shows active endpoints, stores their device IDs in `MixerState.CaptureDeviceId` / `RenderDeviceId`, and starts/stops the physical host. The footer warns that the ACX source scaffold is not built/installed and the MIX capture endpoint is not available yet.
+The native DLL exposes Core Audio endpoint snapshot enumeration for render and capture flows, returning endpoint ID, friendly name, state flags and default marker. The WPF service wrapper marshals the endpoint data through P/Invoke. The catalog is wired to `AudioSetupWindow.xaml(.cs)`. The window shows active endpoints, stores their device IDs in `MixerState.CaptureDeviceId` / `RenderDeviceId`, and starts/stops the physical host. Its status line dynamically reports whether the MixPilot MIX capture endpoint is present; CI has built the driver package, but that endpoint remains unavailable until the test package is installed and enumerated on Windows.
 
-The native `engine/src/WasapiAudioHost.cpp` is an event-driven shared-mode WASAPI implementation. It captures the selected physical microphone plus up to five optional WASAPI loopback streams identified by configured MixPilot render endpoint IDs. Each source has its own bounded FIFO and adaptive clock correction and is routed to its matching engine strip (GAME..AUX2 indexes 0..4, MIC index 5); HEADPHONES BUS is rendered to the selected physical output. The five-circuit ACX driver source scaffold exists but is not yet built or installed, so those loopback IDs remain inactive until Windows actually enumerates the endpoints. It exports running/error state, sample rate, buffer sizes, maximum source FIFO fill, worst clock correction, active loopback mask and frame/drop counters. Audio is not automatically started; the user explicitly starts it from Audio Devices.
+The native `engine/src/WasapiAudioHost.cpp` is an event-driven shared-mode WASAPI implementation. It captures the selected physical microphone plus up to five optional WASAPI loopback streams identified by configured MixPilot render endpoint IDs. Each source has its own bounded FIFO and adaptive clock correction and is routed to its matching engine strip (GAME..AUX2 indexes 0..4, MIC index 5); HEADPHONES BUS is rendered to the selected physical output. The five-circuit ACX driver is now successfully WDK-built in CI but is not installed yet, so those loopback IDs remain inactive until Windows actually enumerates the endpoints. It exports running/error state, sample rate, buffer sizes, maximum source FIFO fill, worst clock correction, active loopback mask and frame/drop counters. Audio is not automatically started; the user explicitly starts it from Audio Devices.
 
 Known limitations of this first pass:
 - GAME/CHAT/MEDIA/AUX1/AUX2 are implemented as optional WASAPI loopback sources but remain silent until the five virtual render endpoints exist.
-- MIX BUS is computed and copied into a bounded 48,000-frame SPSC ring. `mp_audio_host_read_mix` drains it for a future background driver transport; no background pump, driver transport or Windows capture endpoint exists yet.
+- MIX BUS is computed and copied into a bounded 48,000-frame SPSC ring. `mp_audio_host_read_mix` is drained by the WPF background worker, which sends packets through the WDF IOCTL into the ACX MIX capture packet ring. The driver package builds in CI; runtime installation and capture validation remain pending.
 - It applies a bounded (±1000 ppm) FIFO-occupancy PI correction with fractional linear interpolation to compensate for capture/render clock drift; hardware stress validation is still outstanding.
 - It does not yet automatically recover/reopen after device invalidation.
-- Native Windows compilation, ABI layout and real-device runtime tests have not yet been confirmed because recent Actions runs were queued.
+- Native Windows compilation, WPF publish, portable C++ tests and ACX x64 driver compilation are now confirmed in GitHub Actions. Real-device runtime and audio-path tests remain pending.
 
 ### Windows desktop
 
@@ -161,7 +164,7 @@ Files include:
 
 The app is WPF targeting `net10.0-windows`. It has six strips (GAME, CHAT, MEDIA, AUX 1, AUX 2, MIC), two sends, basic effect toggles and settings, persisted state, a native DLL wrapper, and remote-control status/pairing display.
 
-The current native engine calls `mp_engine_process` from the event-driven WASAPI worker. Physical MIC is routed to strip 5 and HEADPHONES BUS is rendered to the selected physical output. Up to five optional WASAPI loopback capture clients are wired to strips 0..4, and WPF passes their saved endpoint IDs into the native host. Those five clients remain inactive until the five virtual render endpoints are created by the driver. This is a partial live audio path, not yet a complete Windows system mixer.
+The current native engine calls `mp_engine_process` from the event-driven WASAPI worker. Physical MIC is routed to strip 5 and HEADPHONES BUS is rendered to the selected physical output. Up to five optional WASAPI loopback capture clients are wired to strips 0..4, and WPF passes their saved endpoint IDs into the native host. Those five clients remain inactive until the five virtual render endpoints are installed and enumerated by Windows. The driver now builds in CI, but this remains a partial live audio path rather than a validated complete Windows system mixer.
 
 ### Android remote
 
@@ -300,18 +303,14 @@ These are design targets, not already implemented components. Select the most re
 
 ## Next work, in dependency order
 
-1. Re-check latest branch, PR, Windows/Android workflows and logs. Fix build/test failures before extending the project. Recent runs were repeatedly queued; verify whether the new concurrency setting clears superseded runs.
-2. Make the cloud builds reproducible: Windows WPF + native DLL + tests; Android APK; package metadata and verified artifacts.
-3. Verify the endpoint catalog/PInvoke ABI and physical WASAPI host in Windows CI; then exercise MIC-to-HEADPHONES on real devices, validate the adaptive drift correction on real devices and implement device-loss recovery.
-4. Implement a background transport worker that drains the SPSC MIX FIFO and bridges to a real ACX capture packet path without blocking the WASAPI render thread.
-5. Implement the virtual render/capture driver and install/repair/uninstall package.
-6. Connect all five virtual playback endpoints and physical MIC to the existing DSP engine.
-7. Route the two independent buses to physical HEADPHONES and virtual MIX capture; verify isolation with loopback tests.
-8. Complete per-channel and MIC processing, including real noise suppression.
-9. Connect all settings/meters/devices to WPF and Android. Ensure remote control only changes parameters and cannot interrupt audio.
-10. Add persistence, device-loss recovery, profiles, latency/dropout diagnostics, and robust lifecycle management.
-11. Run the full test matrix on real Windows hardware and a clean Windows environment. Verify driver endpoint names and app selection in Windows Settings and in real applications.
-12. Update documentation and create a release package only after the actual audio path and driver are validated.
+1. Check latest branch, PR and Actions before every coding session; current verified head is documented at the top of this file.
+2. Run the test-only signing/install helpers in a disposable Windows VM; confirm the six endpoint names and root device problem code.
+3. Fix all runtime PnP/circuit failures and verify repeatable start/stop, power transitions and device removal/re-add.
+4. Exercise each virtual render endpoint from a real Windows application, verify the correct loopback strip and prove no cross-channel leakage.
+5. Exercise physical MIC, independent MIX/HEADPHONES sends and actual MIX capture in OBS/Discord; record latency and dropout metrics.
+6. Stress adaptive clock correction and kernel-ring back-pressure for multi-hour sessions; test device invalidation and recovery.
+7. Complete remaining DSP controls, genuine MIC noise suppression, persistence/profile migration, Android reconnect/security and diagnostics.
+8. Implement and validate install/update/repair/rollback/uninstall and production driver signing before release.
 
 ## Definition of done
 
@@ -346,5 +345,5 @@ When starting a new chat or coding session:
 - Added `driver/acx/Directory.Build.props` to import the restored WDK/SDK native build props into the ACX solution.
 - Updated `Build-Driver.ps1` to restore the pinned packages by default, verify the WDK props are present and build the x64 ACX solution. `-SkipRestore` is available for CI after an explicit restore.
 - Added `.github/workflows/build-driver.yml` on the `windows-2025-vs2026` runner. It restores the WDK packages, checks for ACX headers, builds the unsigned ACX package and uploads build outputs/logs.
-- This pipeline has not run yet. Its first result must be treated as the actual first WDK compile, not assumed successful. Any WDK compile/INF errors must be fixed before driver readiness is claimed.
+- The workflow has completed successful x64 builds, including `MixPilotAcx.sys`; the latest checked run also parses all five PowerShell VM helpers, creates `Manifest.json` with SHA256 hashes and uploads the unsigned package. Driver installation, endpoint enumeration and real audio remain unverified.
 - The workflow uses the Microsoft WDK NuGet/Visual Studio 2026 approach documented in the Microsoft driver samples and WDK guidance. ACX 1.1 is the supported current ACX model and requires at least KMDF 1.31.
