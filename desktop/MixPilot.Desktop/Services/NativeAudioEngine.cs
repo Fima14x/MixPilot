@@ -73,7 +73,7 @@ public sealed class NativeAudioEngine : IDisposable
             Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorAux2)).ToInt32() != 96)
         {
             throw new TypeLoadException(
-                $"MixPilot native audio status ABI mismatch (managed size {size}, expected 112 bytes).");
+                $"MixPilot native audio status ABI mismatch (managed size {size}, expected 104 bytes).");
         }
     }
 
