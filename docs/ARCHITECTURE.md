@@ -93,4 +93,4 @@ Fresh CI after the WPF stable-ID update passed all four workflows: [Windows](htt
 
 ## Latest verification snapshot — 2026-12-31
 
-Latest complete CI set: [Windows 52961046576](https://github.com/Fima14x/MixPilot/actions/runs/52961046576), [portable C++ tests 52961046654](https://github.com/Fima14x/MixPilot/actions/runs/52961046654), [ACX WDK 52961046577](https://github.com/Fima14x/MixPilot/actions/runs/52961046577), [Android 52961046680](https://github.com/Fima14x/MixPilot/actions/runs/52961046680). Windows, C++ tests, ACX and Android all succeeded. This is CI verification only, not hardware/runtime certification.
+Latest complete CI set: [Windows 52962907686](https://github.com/Fima14x/MixPilot/actions/runs/52962907686), [portable C++ tests 52962907727](https://github.com/Fima14x/MixPilot/actions/runs/52962907727), [ACX WDK 52962907631](https://github.com/Fima14x/MixPilot/actions/runs/52962907631), [Android 52962907604](https://github.com/Fima14x/MixPilot/actions/runs/52962907604). All four succeeded; CTest passed 3/3, including the native ABI layout assertions. This is CI verification only, not hardware/runtime certification.
