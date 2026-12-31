@@ -36,11 +36,11 @@ Build and validation status
 An independent GitHub Actions workflow restores the pinned WDK/SDK NuGet
 packages and builds the x64 ACX solution using Visual Studio 2026.
 The project uses WDK 10.0.28000.3231 with ACX 1.1 / KMDF 1.31.
-The latest successful workflow on branch head `2d9f221` is
-[run 52940998073](https://github.com/Fima14x/MixPilot/actions/runs/52940998073).
-Its artifact `18320625133` contains `MixPilotAcx.sys`, INF, CAT, PDB and
+The latest successful workflow on code head `a1b23e6` is
+[run 52942297084](https://github.com/Fima14x/MixPilot/actions/runs/52942297084).
+Its artifact `18320336686` contains `MixPilotAcx.sys`, INF, CAT, PDB and
 the VM-only helpers. The SYS is AMD64/x64, 54,272 bytes, SHA256
-`CC8108D34EB6D1892A93904060FD31E7A9E09C4520168444D99C49B74905E989`.
+`B50B21D4C33B99791109B3FA23A7ADEA622CA67D7E562FE0E2BE0110438673E4`.
 All SYS/INF/CAT/PDB hashes match the artifact `Manifest.json`; the
 WDK Signability test and PowerShell helper AST validation succeeded.
 The package is unsigned and has not been installed.

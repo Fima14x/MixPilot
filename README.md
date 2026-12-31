@@ -36,18 +36,19 @@ The ACX driver has now completed its first successful x64 WDK build: CI produced
 
 ## CI status — 2026-12-31
 
-Latest verified branch head: `2d9f22106390199b359f5891f1a855d7bc8c9b79` (`feature/windows-cloud-build`), PR #1.
+Latest verified code head: `a1b23e61e6cb213ec3e77612858ad16703b4a2c4` (`feature/windows-cloud-build`), PR #1.
 
-- Windows x64 WPF/native package build: [run 52940998207](https://github.com/Fima14x/MixPilot/actions/runs/52940998207), successful. Artifact `18319997357`; the downloaded nested ZIP contains `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll`, all AMD64/x64 PE binaries.
-- Portable C++ engine/API tests: [run 52940998080](https://github.com/Fima14x/MixPilot/actions/runs/52940998080), successful.
-- ACX/WDK x64 build and PowerShell helper syntax validation: [run 52940998073](https://github.com/Fima14x/MixPilot/actions/runs/52940998073), successful. Artifact `18320625133`; SYS/INF/CAT/PDB all match `Manifest.json` SHA256 entries, and all six expected friendly names appear in the INF. The package is unsigned and has not been installed.
-- Android APK build: [run 52940998070](https://github.com/Fima14x/MixPilot/actions/runs/52940998070), successful. Artifact `18318968019`; `app-debug.apk` is 860,014 bytes and contains the Android manifest and DEX files.
-- The Android remote now has bounded reconnect backoff, manual cancellation and a five-second state heartbeat. Remote state broadcasts skip intermediate snapshots for a slow client rather than accumulating an unbounded send queue; the heartbeat obtains the latest state.
-- The Windows build ZIP, Android APK and ACX package were downloaded and inspected. Build and packaging are verified; physical driver installation, Windows endpoint enumeration, real audio routing, Android pairing on a phone and long-duration stability are not verified.
+- Windows x64 WPF/native package build: [run 52942297061](https://github.com/Fima14x/MixPilot/actions/runs/52942297061), successful. Artifact `18320671149`; the downloaded nested ZIP contains `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll`, all AMD64/x64 PE binaries.
+- Portable C++ engine/API tests: [run 52942297112](https://github.com/Fima14x/MixPilot/actions/runs/52942297112), successful.
+- ACX/WDK x64 build and PowerShell helper syntax validation: [run 52942297084](https://github.com/Fima14x/MixPilot/actions/runs/52942297084), successful. Artifact `18320336686`; SYS/INF/CAT/PDB all match `Manifest.json` SHA256 entries, and all six expected friendly names appear in the INF. The package is unsigned and has not been installed.
+- Android APK build: [run 52942297083](https://github.com/Fima14x/MixPilot/actions/runs/52942297083), successful. Artifact `18319114685`; `app-debug.apk` is 860,014 bytes.
+- The desktop app now has real per-channel input/output and MIX/HEADPHONES peak meters sourced from the native DSP API. The meter values are not persisted with settings.
+- Primary WASAPI mic/output endpoint invalidation triggers automatic reopen attempts with interruptible bounded backoff (250 ms to 5 s). Routing remains pinned to the saved endpoint IDs; no silent switch to a different default device. Optional loopback source recovery still needs separate runtime validation.
+- Windows, Android and ACX artifacts were downloaded and inspected. CI confirms compilation and packaging, not physical audio behavior. Driver installation, endpoint enumeration, real loopback/MIX capture, Android pairing on a physical phone, and long-duration stability remain unverified.
 
 Desktop diagnostics are written to `%LocalAppData%\MixPilot\logs\mixpilot-YYYYMMDD.log`; open the folder from the desktop app with **OPEN LOGS**.
 
-The ACX artifact includes VM-only test signing, installation, six-endpoint enumeration and removal helpers plus a SHA256 manifest. Test installation must happen in a disposable Windows VM or dedicated test machine, never on a daily-use PC. The package is currently unsigned; production deployment still needs a Microsoft-appropriate driver signing workflow and a proper installer.
+The ACX artifact includes VM-only test signing, installation, six-endpoint enumeration and removal helpers plus a SHA256 manifest. Test installation must happen in a disposable Windows VM or dedicated test machine, never on a daily-use PC. The package is currently unsigned; production deployment still needs a driver-signing workflow and a proper installer.
 
 VST/VST3 hosting is explicitly outside the current project scope.
 
