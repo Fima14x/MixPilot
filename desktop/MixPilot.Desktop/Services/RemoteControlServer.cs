@@ -97,10 +97,13 @@ public sealed class RemoteControlServer : IAsyncDisposable
                 await session.SendAsync(new { type = "auth_error", message = "Too many connected devices" }, _jsonOptions);
                 return;
             }
+            // Reserve the slot immediately and mark it for release before any
+            // awaited network write. Even an unexpected auth response failure
+            // must not leak one of the four available client slots.
+            authenticated = true;
             // Complete the authentication response before registering the client
             // for broadcasts, so a concurrent state change cannot precede auth_ok.
             await session.SendAsync(new { type = "auth_ok", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
-            authenticated = true;
             _clients[id] = session;
             ClientCountChanged?.Invoke(_clients.Count);
 
