@@ -38,9 +38,14 @@ packages and builds the x64 ACX solution using Visual Studio 2026.
 The project uses WDK 10.0.28000.3231 with ACX 1.1 / KMDF 1.31.
 
 Latest verified feature-branch build:
-- Workflow [run 52959023762](https://github.com/Fima14x/MixPilot/actions/runs/52959023762) succeeded.
-- Artifact [MixPilot-ACX-x64, ID 18327791756](https://github.com/Fima14x/MixPilot/actions/runs/52959023762/artifacts/18327791756).
+- Workflow [run 52961046577](https://github.com/Fima14x/MixPilot/actions/runs/52961046577) succeeded.
+- Artifact [MixPilot-ACX-x64, ID 18328103380](https://github.com/Fima14x/MixPilot/actions/runs/52961046577/artifacts/18328103380).
 - WDK x64 compilation, package collection and PowerShell helper AST validation passed.
+
+Format and capture path:
+- Render pins accept stereo PCM16 at 44.1 kHz or 48 kHz, matching the formats advertised by the driver.
+- MixPilot MIX capture accepts stereo PCM16 at 48 kHz, matching the desktop-to-driver packet format.
+- The MIX capture stream reads only the live MixPilot ring; it no longer initializes the sample WAV reader or tone generator.
 
 This confirms compilation and package creation only. The package is unsigned
 and has not been installed or runtime-tested. Endpoint creation, actual
