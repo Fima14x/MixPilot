@@ -33,15 +33,15 @@ frames are rejected instead of overwriting unread samples.
 Build and validation status
 ---------------------------
 
-An independent GitHub Actions workflow now restores the pinned WDK/SDK
-NuGet packages and successfully builds the x64 ACX solution using Visual Studio 2026.
-The project uses the current WDK 10.0.28000.3231 package set and ACX 1.1 /
-KMDF 1.31. The latest successful workflow on branch head `07196c4` is
-[run 52940153012](https://github.com/Fima14x/MixPilot/actions/runs/52940153012).
-Its artifact `18319368655` contains `MixPilotAcx.sys`, INF, CAT, PDB and
+An independent GitHub Actions workflow restores the pinned WDK/SDK NuGet
+packages and builds the x64 ACX solution using Visual Studio 2026.
+The project uses WDK 10.0.28000.3231 with ACX 1.1 / KMDF 1.31.
+The latest successful workflow on branch head `2d9f221` is
+[run 52940998073](https://github.com/Fima14x/MixPilot/actions/runs/52940998073).
+Its artifact `18320625133` contains `MixPilotAcx.sys`, INF, CAT, PDB and
 the VM-only helpers. The SYS is AMD64/x64, 54,272 bytes, SHA256
-`68899CADB226FBA7B005E648A1AE23497C8C3905988D6A2BD0B6EC3B76ABACCF`.
-All SYS/INF/CAT/PDB hashes were checked against `Manifest.json`; the
+`CC8108D34EB6D1892A93904060FD31E7A9E09C4520168444D99C49B74905E989`.
+All SYS/INF/CAT/PDB hashes match the artifact `Manifest.json`; the
 WDK Signability test and PowerShell helper AST validation succeeded.
 The package is unsigned and has not been installed.
 

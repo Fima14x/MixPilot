@@ -2,60 +2,75 @@
 
 > Implementation history and current verified status — 2026-12-31. The newest status section takes precedence over earlier snapshots below.
 
-## Current verified status — 2026-12-31, branch head `07196c4`
+## Current verified status — 2026-12-31, branch head `2d9f221`
 
-Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1.
+Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1 to `main`.
 
-### Latest implementation commits
+### Latest hardening changes
 
-- `bbc148c` — removed duplicate `PAGED_CODE_SEG` annotation from `CCaptureStreamEngine::Run()`.
-- `915038e` — releases MIX ring ownership during `CCaptureStreamEngine::ReleaseHardware()`, adds 250 ms reconnect backoff to the desktop IOCTL worker, and corrects an obsolete INF comment.
-- `1ea5bc8` — corrected StampInf tool lookup.
-- `9738f10` — removed duplicated trailing content from `Build-Driver.ps1`.
-- `7960146` — fixed malformed GUID data, removed `constexpr` from WDK `FIELD_OFFSET`, and selected 64-bit MSBuild.
-- `68eb945` — inlined `CCaptureStreamEngine::GetCapturePacket()` and resolved the final driver link error.
-- `287c877` — documented initial successful x64 driver and app artifacts.
-- `0e71095` / `5bb4f8d` — added VM-only test-signing/install/cleanup helpers and PowerShell AST validation.
-- `925350e` — fixed PowerShell variable interpolation in the common test helper.
-- `fb0351a` — added SHA256 manifest generation and test-certificate file cleanup.
-- `8ba4345` — corrected local PowerShell script paths in driver instructions.
-- `b017c91` — refreshed docs with current verification and VM-test boundaries.
+- Local Windows build now fails closed if either `MixPilot.exe` or `MixPilotNative.dll` is missing from the publish output.
+- Added daily rotating diagnostics under `%LocalAppData%\MixPilot\logs\`, application-level exception handlers and an **OPEN LOGS** button in the WPF window.
+- Improved error visibility for native DLL loading, audio device enumeration, WASAPI start/stop/status and MIX driver transport failures.
+- Remote TCP server limits total sockets to 12 and authenticated clients to 4, reads bounded 16 KiB protocol lines, and returns `get_state` only to the requesting phone.
+- Remote mixer snapshots are serialized on the WPF UI context. Broadcast sends are non-queued: if a slow client's send lock is busy, an intermediate snapshot is skipped; Android's periodic heartbeat requests the latest state.
+- Android client retries dropped TCP sessions with bounded 1/2/4/5-second backoff, supports cancel/disconnect while connecting, and requests a fresh state every five seconds.
+- Fixed WASAPI optional-source teardown: an event handle already registered in the worker's immutable wait array is no longer closed while the host is still waiting on it. An optional loopback source error therefore cannot invalidate the worker wait set.
 
-### Verified Actions — all succeeded on branch head `07196c41654f400224168e2057968bda8c78a717`
+### Verified Actions — all succeeded on branch head `2d9f22106390199b359f5891f1a855d7bc8c9b79`
 
-- Windows x64 WPF/native package build: https://github.com/Fima14x/MixPilot/actions/runs/52940153093
-- Portable C++ engine/API tests: https://github.com/Fima14x/MixPilot/actions/runs/52940153055
-- ACX/WDK x64 build and PowerShell AST validation: https://github.com/Fima14x/MixPilot/actions/runs/52940153012
-- Android APK build: https://github.com/Fima14x/MixPilot/actions/runs/52940152998
+- Windows x64 WPF/native package build: [run 52940998207](https://github.com/Fima14x/MixPilot/actions/runs/52940998207).
+- Portable C++ engine/API tests: [run 52940998080](https://github.com/Fima14x/MixPilot/actions/runs/52940998080).
+- ACX/WDK x64 build and PowerShell AST validation: [run 52940998073](https://github.com/Fima14x/MixPilot/actions/runs/52940998073).
+- Android APK build: [run 52940998070](https://github.com/Fima14x/MixPilot/actions/runs/52940998070).
 
-ACX driver artifact:
-- `MixPilot-ACX-x64`, artifact ID `18319368655`.
-- Downloaded and inspected: `MixPilotAcx.sys` (54,272 bytes), INF, CAT, PDB, README, `Manifest.json` and all four VM test helpers.
-- PE machine type is `0x8664` (AMD64/x64).
-- SYS SHA256: `68899CADB226FBA7B005E648A1AE23497C8C3905988D6A2BD0B6EC3B76ABACCF`.
-- All manifest SHA256 values for SYS, INF, CAT and PDB match the artifact. WDK Signability completed. Package remains unsigned.
+### Verified artifacts
 
-Windows app artifact:
-- `MixPilot-Windows-x64` from run `52934125273`; build workflow succeeded. App package contents were inspected on the preceding successful run and contain `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll` as AMD64/x64 PE binaries.
+Windows app:
+- Artifact `MixPilot-Windows-x64`, ID `18319997357`; downloaded and inspected.
+- Inner package contains `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll`; all are AMD64/x64 PE files.
+- SHA256:
+  - `MixPilot.exe`: `7d3348b33abe8f88a60fdf3b5bf359f5c60a46789f0f632310bb6968a0048df5`
+  - `MixPilot.dll`: `02c25cf4d3e2dfa48f809b859f0c314cd5f3f40ad24df206dbf0b73f098d7cb5`
+  - `MixPilotNative.dll`: `67f0e334a03e34b6577a5df2e7f2b9463a258f02647457f1fadd2412d4722cbd`
+
+Android:
+- Artifact `MixPilot-Android-APK`, ID `18318968019`; `app-debug.apk`, 860,014 bytes.
+- APK archive contains `AndroidManifest.xml` and DEX bytecode.
+- SHA256: `496485165593ea246c7f391b06735ac61f64622ded42f40ba1d8e342bf56334f`.
+
+ACX driver:
+- Artifact `MixPilot-ACX-x64`, ID `18320625133`; contains SYS, INF, CAT, PDB, README, manifest and four VM-only helpers.
+- Driver SYS is AMD64/x64, 54,272 bytes, SHA256 `CC8108D34EB6D1892A93904060FD31E7A9E09C4520168444D99C49B74905E989`.
+- All four manifest hashes match exactly:
+  - CAT `88F103B73435392B34E10F6E5998F57CD5C9E75016588CC4F2BEC05BAC0F391F`
+  - INF `81933E259CC77104F8D61C41397893923E84326E019DD42451D3CD09BB9B5C8B`
+  - PDB `A1D821D389C139B03978BAD964E03E734DB2FA2D659A3D55796DA6BF60437192`
+  - SYS `CC8108D34EB6D1892A93904060FD31E7A9E09C4520168444D99C49B74905E989`
+- INF has all six expected endpoint friendly names: GAME, CHAT, MEDIA, AUX 1, AUX 2 and MIX.
+- The package is unsigned and has not been installed. A CI WDK build and signability test is not runtime validation.
 
 ### VM test helpers
 
 - `Test-Common.ps1`: administrator check, VM/dedicated-test-host guard, Windows Kits tool lookup, PnP helpers and TESTSIGNING state.
 - `Sign-TestPackage.ps1`: creates/reuses a local code-signing certificate, trusts it in LocalMachine Root/TrustedPublisher, signs and verifies the CAT; optional `-EnableTestSigning`.
 - `Test-Install.ps1`: requires Windows 11 build 22621+, administrator and TESTSIGNING; stages the package, creates `ROOT\MixPilotAudio` using locally installed WDK DevGen, installs with PnPUtil, then checks root problem code and six AudioEndpoint friendly names.
-- `Test-Remove.ps1`: removes the root device, optionally removes Driver Store package and local certificate (including exported `.cer` file), and disables TESTSIGNING last.
-- All five PowerShell scripts passed AST parsing on the Windows runner.
+- `Test-Remove.ps1`: removes the root device, optionally removes Driver Store package and local certificate, and disables TESTSIGNING last.
 - DevGen and SignTool are not redistributed. The helpers refuse non-VM physical hosts by default; only use them in a disposable Windows 11 22H2+ VM or a dedicated driver test machine.
 
-### Additional verified artifacts
+### Important validation boundary / next tasks
 
-- Windows ZIP artifact ID `18318413246`: inner ZIP contains the app EXE, managed DLL and native DLL; each is x64/AMD64.
-- Android APK artifact ID `18318907815`: `app-debug.apk`, 860,014 bytes, SHA256 `ad86977f2cf4f9507a54bc6acc11d1e1cf838927d08754445433be47bf6abbb0`.
-- Desktop daily log path: `%LocalAppData%\MixPilot\logs\mixpilot-YYYYMMDD.log`, accessible from the desktop **OPEN LOGS** button.
+The latest build artifacts are verified, but no MixPilot ACX driver has yet been installed on any Windows machine. No endpoint enumeration, real render loopback, OBS/Discord MIX capture, latency, clock-drift or device-recovery runtime tests have been performed. The Android app has not yet been paired on a physical phone.
 
-### Important validation boundary
+Next steps:
+1. Use a disposable Windows 11 VM to run the signing/install/endpoint-enumeration helpers from the latest ACX artifact, then capture the install report and SetupAPI tail.
+2. Verify all five playback endpoints and MixPilot MIX capture. Test GAME/CHAT/MEDIA/AUX loopback independently and verify actual OBS/Discord capture.
+3. Test physical MIC → DSP → HEADPHONES with a real device; measure latency, underruns, back-pressure, long-duration clock drift, device removal/restart and repeated driver power cycles.
+4. Test Android pairing, slider control, disconnect/cancel, Wi-Fi loss/reconnect and state resynchronization on a physical phone.
+5. Finish automatic WASAPI device-loss recovery, actual meter UI, DSP/headroom/denoise requirements, installer/update/repair/uninstall and production driver signing.
+6. Only mark release complete after actual Windows hardware / VM tests and install/recovery tests pass.
 
-CI produced a real x64 `.sys`, checked package signability, parsed test helpers and generated the package manifest. No driver has yet been installed on a Windows machine. No virtual endpoint enumeration, real render loopback, OBS/Discord MIX capture, latency, clock-drift or device-recovery runtime tests have been performed. Next step is to run the supplied scripts in a disposable Windows VM, inspect the endpoint report and SetupAPI log if installation fails, then exercise actual audio routing. Never install this unsigned/test driver on the user's daily PC.
+Do not install this unsigned/test driver on the user's daily PC. Never ask the user to disable Secure Boot or enable test signing on their everyday Windows installation. The Android remote uses an unencrypted TCP protocol; keep port 8766 on a trusted private LAN and never expose it to the public internet.
+
 ## Historical implementation record and earlier CI findings
 
 > Historical notes below document how the first Windows audio host and transport were implemented. The current verified state at the top of this file takes precedence. In particular, the ACX driver now builds in CI and the MIX transport source is implemented; runtime installation and real audio testing are still pending.
