@@ -33,7 +33,10 @@ if (-not $certificate) {
 }
 
 $cerPath = Join-Path $package 'MixPilotTestCert.cer'
-Export-Certificate -Cert $certificate -FilePath $cerPath -Force | Out-Null
+if (Test-Path -LiteralPath $cerPath) {
+    Remove-Item -LiteralPath $cerPath -Force
+}
+Export-Certificate -Cert $certificate -FilePath $cerPath | Out-Null
 
 foreach ($store in @('Cert:\LocalMachine\Root', 'Cert:\LocalMachine\TrustedPublisher')) {
     $existing = Get-ChildItem $store | Where-Object { $_.Thumbprint -eq $certificate.Thumbprint }

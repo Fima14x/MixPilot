@@ -21,8 +21,9 @@ function Assert-MixPilotTestHost {
 
     $computer = Get-CimInstance -ClassName Win32_ComputerSystem
     $virtualMachine = (
-        $computer.Manufacturer -match 'Microsoft|VMware|Oracle|innotek|QEMU|Parallels|Xen' -or
-        $computer.Model -match 'Virtual Machine|VMware|VirtualBox|KVM|QEMU|Parallels|HVM domU'
+        ($computer.Manufacturer -match 'Microsoft Corporation' -and $computer.Model -match 'Virtual Machine') -or
+        $computer.Manufacturer -match 'VMware|Oracle|innotek|QEMU|Parallels|Xen' -or
+        $computer.Model -match 'VMware|VirtualBox|KVM|QEMU|Parallels|HVM domU'
     )
 
     if (-not $virtualMachine -and -not $AllowDedicatedTestMachine) {
