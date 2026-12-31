@@ -33,6 +33,21 @@ jobs:
         run: |
           nuget restore .\driver\acx\packages.config -PackagesDirectory .\driver\acx\packages\
 
+      - name: Validate PowerShell helper syntax
+        shell: pwsh
+        run: |
+          $scripts = Get-ChildItem .\driver\acx -Recurse -File -Filter *.ps1
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List | Out-String | Write-Host
+              throw "PowerShell syntax validation failed: $($script.FullName)"
+            }
+            Write-Host "PowerShell syntax OK: $($script.FullName)"
+          }
+
       - name: Verify ACX / KMDF headers and libraries
         shell: pwsh
         run: |
@@ -71,6 +86,9 @@ jobs:
           }
           if (-not (Test-Path (Join-Path $out "MixPilotAcx.inf"))) {
             throw "Build output is missing MixPilotAcx.inf."
+          }
+          foreach ($name in @("README.md", "Test-Common.ps1", "Sign-TestPackage.ps1", "Test-Install.ps1", "Test-Remove.ps1")) {
+            Copy-Item (Join-Path ".\driver\acx" $name) (Join-Path $out $name) -Force
           }
 
       - name: Upload ACX driver build logs and package

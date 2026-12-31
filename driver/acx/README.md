@@ -45,6 +45,35 @@ installed by the workflow.
 Build artifact: https://github.com/Fima14x/MixPilot/actions/runs/52931538759
 
 
+Test-only VM installation helpers
+--------------------------------
+
+The ACX CI artifact includes `Sign-TestPackage.ps1`, `Test-Install.ps1`,
+`Test-Remove.ps1` and `Test-Common.ps1`. They are intentionally for a
+disposable Windows 11 22H2+ test VM or a dedicated driver test machine only.
+
+1. Extract the `MixPilot-ACX-x64` artifact into a folder.
+2. In an elevated PowerShell window, run:
+   `.Sign-TestPackage.ps1 -EnableTestSigning`
+3. Reboot the VM after the script enables TESTSIGNING. If Windows blocks the
+   BCD change because Secure Boot is enabled, change Secure Boot only in the
+   disposable VM's settings; do not alter Secure Boot on your daily PC.
+4. After reboot, run:
+   `.Test-Install.ps1`
+   The script stages the signed INF, creates `ROOT\MixPilotAudio` using the
+   locally installed WDK `DevGen.exe`, and checks all six AudioEndpoint
+   friendly names plus the root device problem code. It writes
+   `MixPilot-TestInstall.json` and, on error, a SetupAPI log tail.
+5. To remove the test device and restore the VM:
+   `.Test-Remove.ps1 -RemoveDriverStorePackage -RemoveTestCertificate -DisableTestSigning`
+   Reboot again after TESTSIGNING is disabled.
+
+These scripts deliberately refuse to run on an unrecognized physical machine
+unless `-AllowDedicatedTestMachine` is explicitly supplied. They do not
+redistribute DevGen or SignTool. Microsoft documents DevGen as a testing-only
+tool that must not be redistributed or used for production:
+https://learn.microsoft.com/en-us/Windows-hardware/drivers/devtest/devgen-command-syntax
+
 Still required:
 - Install the unsigned test package in a disposable Windows VM or dedicated test machine using an appropriate test-signing setup.
 - Validate the INF and all five render plus MIX capture endpoints on Windows.

@@ -53,7 +53,7 @@ typedef struct _CODEC_DEVICE_CONTEXT {
     ACXCIRCUIT      Render[MIXPILOT_RENDER_CIRCUIT_COUNT];
     ULONG           RenderCount;
     BOOLEAN         CircuitsAdded;
-    ACXCIRCUIT      Capture; // Reserved for a future real MIX capture circuit.
+    ACXCIRCUIT      Capture; // Live MixPilot MIX capture circuit.
     WDF_TRI_STATE   ExcludeD3Cold;
 } CODEC_DEVICE_CONTEXT, * PCODEC_DEVICE_CONTEXT;
 
