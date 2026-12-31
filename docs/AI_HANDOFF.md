@@ -1,6 +1,28 @@
 # MixPilot — AI handoff / verified project context
 
-> Latest implementation update — 2026-12-31. This addendum takes precedence over older status descriptions below.
+> Implementation history and current verified status — 2026-12-31. The newest status section takes precedence over earlier snapshots below.
+
+## Current verified status — 2026-12-31, branch head `1ea5bc8`
+
+Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1.
+
+Recent corrective commits:
+- `bbc148c` — removed duplicate `PAGED_CODE_SEG` annotation from `CCaptureStreamEngine::Run()`. This let the ACX shared library compile.
+- `915038e` — releases MIX ring ownership during `CCaptureStreamEngine::ReleaseHardware()`, adds a 250 ms reconnect backoff to the desktop IOCTL worker, and corrects an obsolete INF comment.
+- `1ea5bc8` — repairs StampInf discovery in `Build-Driver.ps1`. It searches the restored WDK/SDK package tree, prefers a tool under an `x64` directory and prepends that directory to the process PATH.
+
+Verified CI:
+- Windows user-mode build on `bbc148c`: CMake compiled the native DLL/tests, CTest passed, WPF `dotnet publish` passed, DLL presence was checked, and the ZIP artifact was uploaded.
+- Portable C++ engine/API tests passed on `bbc148c` and also passed for the current `1ea5bc8` branch head.
+- The ACX WDK workflow restores the WDK/SDK NuGet packages and finds ACX 1.1 headers. The `SamplesCommon.lib` project compiled after the duplicate annotation fix.
+- The last completed driver-project build stopped at `TRK0005: Failed to locate: stampinf.exe`. The StampInf path fix is on the current branch and is being tested by Actions run `52930033765`; do not assume it works until that run completes and the log confirms the driver project links and packages.
+
+Current build run links:
+- ACX/WDK: https://github.com/Fima14x/MixPilot/actions/runs/52930033765
+- Windows x64: https://github.com/Fima14x/MixPilot/actions/runs/52930033800
+- Portable C++ tests: https://github.com/Fima14x/MixPilot/actions/runs/52930033735
+
+Important: no `MixPilotAcx.sys` has been confirmed produced, no driver has been installed, and no virtual endpoint/audio loopback/MIX capture runtime test has been performed. Treat those as outstanding. Never call the project complete based on a passing app build or shared-library compile.
 
 ## Current branch work and CI findings
 
@@ -16,7 +38,7 @@ New source work added after the original physical WASAPI host:
 CI evidence:
 - On commit `50c18a6`, the Windows runner successfully configured CMake and compiled `MixPilotNative.dll`, `mixpilot_engine_tests.exe`, and `mixpilot_native_tests.exe`. CTest then found a Windows-only stack overflow in `MixerEngineTests.cpp` because six 48k-frame arrays lived on the 1 MB test stack; a separate test expected the master peak meter to ignore the first block's ramp transient.
 - The 48k-frame arrays have now been moved to heap-backed vectors, and `NativeApiTests.cpp` processes a second block before asserting the steady-state master peak. Re-run CI after this change and fix any new failures before declaring the user-mode build clean.
-- The Windows workflow does not build the WDK/ACX driver. The driver still requires a separate WDK build and test installation in a disposable Windows VM.
+- The Windows user-mode workflow is separate from `.github/workflows/build-driver.yml`, which restores WDK/SDK packages and attempts the ACX x64 build. Passing the desktop workflow does not establish that the driver compiles or works; driver installation and endpoint testing still require a disposable Windows VM.
 - Do not claim runtime success until all five render endpoints, the MIX capture endpoint, per-endpoint loopback input and the MIX packet path have been verified on Windows.
 
 Next engineering priorities:

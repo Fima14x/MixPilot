@@ -34,6 +34,13 @@ This is still an engineering build, not a validated release. The source now cont
 
 The driver and desktop transport changes are source-level and have **not yet passed a WDK build, driver installation or runtime endpoint tests**. The five virtual render circuits and capture endpoint must be installed and verified on Windows before they can be used by games, Discord or OBS. The render/loopback route, kernel/user transport latency, long-duration clock drift, device-loss recovery and clean installation/uninstallation still require integration testing. Do not install an unverified test driver on a daily-use PC.
 
+## CI status — 2026-12-31
+
+- The Windows x64 workflow has successfully compiled the native engine, passed CTest, published the WPF app and uploaded the self-contained ZIP artifact (successful run on commit `bbc148c`).
+- Portable C++ engine/API tests also pass on the current branch head.
+- A separate ACX/WDK workflow is enabled. Its last completed attempt compiled `SamplesCommon.lib`, then stopped because MSBuild could not locate `stampinf.exe`. The build script now searches the restored WDK/SDK NuGet packages for StampInf and adds its directory to `PATH`; that correction is being rebuilt.
+- **No `MixPilotAcx.sys` has been produced or runtime-validated yet.** Endpoint installation, enumeration and real audio routing remain pending.
+
 VST/VST3 hosting is explicitly outside the current project scope.
 
 ## Project layout

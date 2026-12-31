@@ -14,7 +14,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Desktop settings persistence.
 - [x] Click-free 5 ms smoothing for channel gain/sends/pan, mute/enable/solo transitions and bus masters.
 - [x] Windows cloud-build workflow added.
-- [ ] Verify a successful Windows Actions build and inspect the ZIP artifact.
+- [x] Verify a successful Windows x64 Actions build, WPF publish and ZIP artifact upload.
+- [ ] Download and inspect the ZIP payload, then launch it on a Windows test machine.
 - [ ] Verify Android Actions build and APK on a physical phone.
 
 ## Milestone 1 — Windows endpoint catalog
@@ -46,6 +47,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 
 - [x] Research and select maintained driver architecture: ACX 1.1 on KMDF using the current Microsoft AudioCodec sample as the baseline.
 - [x] Add an ACX 1.1/KMDF source scaffold for five distinct GAME/CHAT/MEDIA/AUX render circuits and matching INF interfaces.
+- [x] Add a dedicated GitHub Actions workflow that restores WDK/SDK NuGet packages and attempts the x64 ACX driver build.
 - [ ] Build/validate the ACX driver with WDK and verify all five endpoints enumerate in Windows.
 - [x] ACX MIX capture circuit and INF endpoint source implemented; WDK build and runtime validation pending.
 - [x] Native SPSC MIX BUS ring and read API.
