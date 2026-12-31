@@ -496,7 +496,21 @@ public final class MainActivity extends Activity {
         while (!manualDisconnect) {
             Socket newSocket = new Socket();
             try {
+                // Publish the in-flight socket before connect() so the CANCEL
+                // button can close it even while the TCP handshake is pending.
+                synchronized (this) {
+                    if (manualDisconnect) {
+                        newSocket.close();
+                        break;
+                    }
+                    socket = newSocket;
+                    writer = null;
+                }
                 newSocket.connect(new InetSocketAddress(address, 8766), 4000);
+                if (manualDisconnect) {
+                    closeSocket();
+                    return;
+                }
                 newSocket.setKeepAlive(true);
                 newSocket.setTcpNoDelay(true);
                 // The Windows client sends a state heartbeat every five seconds.
@@ -505,7 +519,15 @@ public final class MainActivity extends Activity {
                 newSocket.setSoTimeout(15000);
                 BufferedReader reader = new BufferedReader(new InputStreamReader(newSocket.getInputStream(), StandardCharsets.UTF_8));
                 BufferedWriter newWriter = new BufferedWriter(new OutputStreamWriter(newSocket.getOutputStream(), StandardCharsets.UTF_8));
-                synchronized (this) { socket = newSocket; writer = newWriter; }
+                synchronized (this) {
+                    if (manualDisconnect) {
+                        newSocket.close();
+                        socket = null;
+                        writer = null;
+                        return;
+                    }
+                    writer = newWriter;
+                }
                 sendRaw(new JSONObject().put("type", "auth").put("code", code));
                 String first = reader.readLine();
                 if (first == null) throw new IOException("PC closed the connection");
