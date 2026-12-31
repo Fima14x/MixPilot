@@ -97,6 +97,10 @@ private:
     // These are touched only by the audio processing thread.
     float smoothedMixMaster_{1.0F};
     float smoothedHeadphonesMaster_{1.0F};
+    // Independent audio-thread-owned bus safety gains. These protect the
+    // summed buses from overload even when several channel strips peak together.
+    float mixSafetyGain_{1.0F};
+    float headphonesSafetyGain_{1.0F};
     std::atomic<float> sampleRate_{48000.0F};
 };
 
