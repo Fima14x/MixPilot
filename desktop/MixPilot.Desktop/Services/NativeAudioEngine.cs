@@ -51,12 +51,13 @@ public sealed class NativeAudioEngine : IDisposable
 
     public NativeAudioEngine(MixerState state)
     {
-        ValidateNativeAudioStatusLayout();
         try
         {
+            ValidateNativeAudioStatusLayout();
             _handle = Native.mp_engine_create(checked((uint)state.Channels.Count), 48000);
             if (_handle != IntPtr.Zero) Sync(state);
         }
+        catch (TypeLoadException ex) { AppLog.Error("Native audio ABI mismatch", ex); }
         catch (DllNotFoundException ex) { AppLog.Error("Native DSP DLL not found", ex); }
         catch (BadImageFormatException ex) { AppLog.Error("Native DSP DLL architecture mismatch", ex); }
         catch (EntryPointNotFoundException ex) { AppLog.Error("Native DSP API mismatch", ex); }
