@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - feature/windows-cloud-build
     paths:
       - "driver/acx/**"
       - ".github/workflows/build-driver.yml"
@@ -17,7 +16,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: mixpilot-acx-${{ github.ref }}
+  group: mixpilot-acx-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,7 +37,7 @@ jobs:
         shell: pwsh
         run: |
           $wdk = ".\driver\acx\packages\Microsoft.Windows.WDK.x64.10.0.28000.3231"
-          $acxHeader = Join-Path $wdk "build\native\include\km\acx.h"
+          $acxHeader = Join-Path $wdk "build\native\include\acx\km\1.1\acx.h"
           if (-not (Test-Path $wdk)) { throw "WDK NuGet package was not restored: $wdk" }
           if (-not (Test-Path $acxHeader)) {
             Get-ChildItem -Path $wdk -Recurse -Filter acx.h | Select-Object -First 10 FullName

@@ -47,7 +47,7 @@ if (-not $msbuild) {
 
 Push-Location $PSScriptRoot
 try {
-    & $msbuild.Source $solution /m /t:Build "/p:Configuration=$Configuration" "/p:Platform=x64" /verbosity:minimal
+    & $msbuild.Source $solution /m /t:Build "/p:Configuration=$Configuration" "/p:Platform=x64" /p:SignMode=Off /verbosity:minimal
     if ($LASTEXITCODE -ne 0) {
         throw "ACX driver build failed with exit code $LASTEXITCODE."
     }
