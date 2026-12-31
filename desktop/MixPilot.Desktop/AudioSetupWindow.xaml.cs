@@ -160,7 +160,7 @@ public partial class AudioSetupWindow : Window
         var status = _engine.GetAudioHostStatus();
         // An errored worker has already stopped. Allow Start to replace its failed handle
         // with a fresh host instead of forcing the user through a separate Stop click.
-        var hostActive = status.State is 0 or 1;
+        var hostActive = status.State is 0 or 1 or 4;
         StartButton.IsEnabled = !hostActive;
         StopButton.IsEnabled = hostActive;
 
@@ -177,6 +177,16 @@ public partial class AudioSetupWindow : Window
             var activeLoopbacks = System.Numerics.BitOperations.PopCount(status.LoopbackActiveMask);
             DiagnosticsText.Text = $"Sources {activeLoopbacks}/5 · captured {status.CapturedFrames:N0} frames · rendered {status.RenderedFrames:N0} frames · input FIFO {status.CaptureFifoFrames:N0} frames · clock correction {status.DriftCorrectionPpm:+0;-0;0} ppm · MIX FIFO {status.MixBusFifoFrames:N0} frames · FIFO drops {status.MixBusDroppedFrames:N0} · driver: {_mixBusTransport.Status} · input overruns {status.CaptureOverruns:N0} · input underruns {status.RenderUnderruns:N0}.";
         }
+        else if (status.State == 4)
+        {
+            if (_lastLoggedAudioError != status.LastError)
+            {
+                _lastLoggedAudioError = status.LastError;
+                AppLog.Error("WASAPI host", $"The selected audio endpoint was invalidated (HRESULT 0x{unchecked((uint)status.LastError):X8}); automatic reopen is in progress.");
+            }
+            StatusText.Text = $"Audio device unavailable (0x{unchecked((uint)status.LastError):X8}). MixPilot is retrying the selected devices automatically; press STOP to cancel.";
+            DiagnosticsText.Text = "The selected endpoint IDs are retained. The retry interval increases up to five seconds; MixPilot will not silently change your device routing.";
+        }
         else if (status.State == 3)
         {
             if (_lastLoggedAudioError != status.LastError)
@@ -184,8 +194,8 @@ public partial class AudioSetupWindow : Window
                 _lastLoggedAudioError = status.LastError;
                 AppLog.Error("WASAPI host", $"The audio worker stopped with HRESULT 0x{unchecked((uint)status.LastError):X8}.");
             }
-            StatusText.Text = $"WASAPI failed: HRESULT 0x{unchecked((uint)status.LastError):X8}. Check privacy access and device availability, then refresh/retry.";
-            DiagnosticsText.Text = "No automatic device switching is performed yet.";
+            StatusText.Text = $"WASAPI failed: HRESULT 0x{unchecked((uint)status.LastError):X8}. Press Start to retry.";
+            DiagnosticsText.Text = "The selected endpoint could not be opened.";
         }
         else
         {

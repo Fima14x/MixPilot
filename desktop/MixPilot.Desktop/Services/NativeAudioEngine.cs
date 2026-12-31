@@ -26,6 +26,7 @@ public readonly record struct AudioHostSnapshot(
         1 => "Running",
         2 => "Stopped",
         3 => $"Error (0x{unchecked((uint)LastError):X8})",
+        4 => $"Reconnecting after device loss (0x{unchecked((uint)LastError):X8})",
         _ => "Unavailable"
     };
 }

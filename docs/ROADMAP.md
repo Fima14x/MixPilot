@@ -42,7 +42,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Physical endpoint selection by stable Windows ID and persistence in settings.
 - [x] Bounded FIFO-occupancy adaptive capture/render clock-drift correction with fractional interpolation and portable unit tests.
 - [ ] Real-device long-duration drift and sample-rate stress testing.
-- [ ] Automatic device-loss detection, re-enumeration and restart/recovery.
+- [x] Detect primary WASAPI endpoint invalidation and retry opening the saved mic/output IDs with interruptible bounded backoff.
+- [ ] Validate reconnect after unplug/replug, USB power transitions and audio-driver restart on real Windows hardware; optional loopback sources still need per-endpoint recovery.
 - [x] Bounded SPSC MIX BUS FIFO and native read API for background transport.
 - [x] Background desktop-to-driver MIX transport source implemented; Windows runtime delivery still needs validation.
 - [ ] Sample rate / channel format negotiation and conversion.

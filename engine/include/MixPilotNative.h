@@ -24,7 +24,7 @@ typedef struct MP_AudioDeviceList MP_AudioDeviceList;
 typedef struct MP_AudioHost MP_AudioHost;
 
 typedef struct MP_AudioHostStatus {
-    int32_t state;          /* 0 = starting, 1 = running, 2 = stopped, 3 = error */
+    int32_t state;          /* 0 = starting, 1 = running, 2 = stopped, 3 = error, 4 = reconnecting */
     int32_t last_error;     /* HRESULT on Windows */
     uint32_t sample_rate;
     uint32_t capture_buffer_frames;

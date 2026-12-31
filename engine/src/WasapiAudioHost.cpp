@@ -350,6 +350,10 @@ void runAudioHost(
     const DWORD renderWaitIndex = waitHandleCount;
     waitHandles[waitHandleCount++] = renderEvent.get();
 
+    // A previous host attempt may have failed because a selected device was
+    // unplugged or invalidated. Clear the last HRESULT only after the new
+    // endpoint clients have all started successfully.
+    host->last_error.store(0, std::memory_order_relaxed);
     host->state.store(1, std::memory_order_release);
     bool running = true;
 
@@ -622,13 +626,35 @@ MP_AudioHost* MP_CALL mp_audio_host_start_full(
             loopbackIds[i] = requestedIds[i] ? requestedIds[i] : L"";
 
         host->worker = std::thread([host, captureId, renderId, loopbackIds]() mutable {
-            try {
-                runAudioHost(host, std::move(captureId), std::move(renderId), std::move(loopbackIds));
-            } catch (const std::bad_alloc&) {
-                setHostError(host, E_OUTOFMEMORY);
-            } catch (...) {
-                setHostError(host, E_FAIL);
+            // Recover from transient endpoint invalidation (device unplug,
+            // USB power transition, driver restart). Reopen the exact saved
+            // endpoint IDs; do not silently switch a user's routing to another
+            // default device. Backoff is interruptible by the host stop event.
+            DWORD retryDelayMs = 250;
+            while (!host->stop_requested.load(std::memory_order_acquire)) {
+                host->state.store(0, std::memory_order_release);
+                try {
+                    runAudioHost(host, captureId, renderId, loopbackIds);
+                } catch (const std::bad_alloc&) {
+                    setHostError(host, E_OUTOFMEMORY);
+                } catch (...) {
+                    setHostError(host, E_FAIL);
+                }
+
+                if (host->stop_requested.load(std::memory_order_acquire))
+                    break;
+
+                if (host->state.load(std::memory_order_acquire) != 3)
+                    break;
+
+                host->state.store(4, std::memory_order_release);
+                if (WaitForSingleObject(host->stop_event, retryDelayMs) == WAIT_OBJECT_0)
+                    break;
+                retryDelayMs = std::min<DWORD>(retryDelayMs * 2, 5000);
             }
+
+            if (host->stop_requested.load(std::memory_order_acquire))
+                host->state.store(2, std::memory_order_release);
         });
     } catch (...) {
         CloseHandle(host->stop_event);
