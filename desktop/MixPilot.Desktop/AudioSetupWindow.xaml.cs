@@ -193,6 +193,30 @@ public partial class AudioSetupWindow : Window
         }
     }
 
+    private static int GetLoopbackError(AudioHostSnapshot status, int index) => index switch
+    {
+        0 => status.LoopbackErrorGame,
+        1 => status.LoopbackErrorChat,
+        2 => status.LoopbackErrorMedia,
+        3 => status.LoopbackErrorAux1,
+        4 => status.LoopbackErrorAux2,
+        _ => 0
+    };
+
+    private string BuildLoopbackSummary(AudioHostSnapshot status) =>
+        string.Join(" · ", VirtualRenderRoutes.Select((route, index) =>
+        {
+            var channel = FindChannel(route.ChannelId);
+            var active = (status.LoopbackActiveMask & (1u << index)) != 0;
+            var configured = !string.IsNullOrWhiteSpace(channel?.AudioDeviceId);
+            var error = GetLoopbackError(status, index);
+            var routeState = active ? "ACTIVE" :
+                !configured ? "NOT FOUND" :
+                error != 0 ? $"ERROR 0x{unchecked((uint)error):X8}" : "INACTIVE";
+            var displayName = route.EndpointName["MixPilot ".Length..];
+            return $"{displayName}: {routeState}";
+        }));
+
     private void RefreshStatus()
     {
         if (!_engine.IsLoaded)
@@ -224,15 +248,7 @@ public partial class AudioSetupWindow : Window
         {
             StatusText.Text = $"Running · {status.SampleRate} Hz · capture buffer {status.CaptureBufferFrames} frames · render buffer {status.RenderBufferFrames} frames.";
             var activeLoopbacks = System.Numerics.BitOperations.PopCount(status.LoopbackActiveMask);
-            var routeSummary = string.Join(" · ", VirtualRenderRoutes.Select((route, index) =>
-            {
-                var channel = FindChannel(route.ChannelId);
-                var active = (status.LoopbackActiveMask & (1u << index)) != 0;
-                var configured = !string.IsNullOrWhiteSpace(channel?.AudioDeviceId);
-                var routeState = active ? "ACTIVE" : configured ? "INACTIVE" : "NOT FOUND";
-                var displayName = route.EndpointName["MixPilot ".Length..];
-                return $"{displayName}: {routeState}";
-            }));
+            var routeSummary = BuildLoopbackSummary(status);
             var micState = string.IsNullOrWhiteSpace(_state.CaptureDeviceId)
                 ? "MIC: NOT CONFIGURED"
                 : "MIC: CONNECTED";
@@ -249,7 +265,7 @@ public partial class AudioSetupWindow : Window
                 AppLog.Error("WASAPI host", $"The selected audio endpoint was invalidated (HRESULT 0x{unchecked((uint)status.LastError):X8}); automatic reopen is in progress.");
             }
             StatusText.Text = $"Audio device unavailable (0x{unchecked((uint)status.LastError):X8}). MixPilot is retrying the selected devices automatically; press STOP to cancel.";
-            DiagnosticsText.Text = "The selected endpoint IDs are retained. The retry interval increases up to five seconds; MixPilot will not silently change your device routing.";
+            DiagnosticsText.Text = $"The selected endpoint IDs are retained. Retry interval increases up to five seconds. {BuildLoopbackSummary(status)}";
         }
         else if (status.State == 3)
         {
