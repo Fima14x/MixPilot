@@ -33,9 +33,11 @@ frames are rejected instead of overwriting unread samples.
 Build and validation status
 ---------------------------
 
-This is source implementation only. The driver has not yet been compiled with
-the WDK or installed and tested. The Windows CI workflow builds the user-mode
-WASAPI engine and WPF app; it does not build the ACX driver.
+An independent GitHub Actions workflow now restores the pinned WDK/SDK
+NuGet packages and builds the x64 ACX solution using Visual Studio 2026.
+The project uses the current WDK 10.0.28000.3231 package set and ACX 1.1 /
+KMDF 1.31. This CI job only compiles and packages the driver; it never
+installs it or signs it for production.
 
 Still required:
 - Build x64 with the supported WDK / KMDF 1.31 / ACX 1.1 toolchain.

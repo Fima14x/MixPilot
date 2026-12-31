@@ -1,0 +1,78 @@
+name: ACX driver build
+
+on:
+  push:
+    branches:
+      - main
+      - feature/windows-cloud-build
+    paths:
+      - "driver/acx/**"
+      - ".github/workflows/build-driver.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "driver/acx/**"
+      - ".github/workflows/build-driver.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mixpilot-acx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-acx:
+    name: Build ACX driver (x64)
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore WDK and SDK NuGet packages
+        shell: pwsh
+        run: |
+          nuget restore .\driver\acx\packages.config -PackagesDirectory .\driver\acx\packages\
+
+      - name: Verify ACX / KMDF headers and libraries
+        shell: pwsh
+        run: |
+          $wdk = ".\driver\acx\packages\Microsoft.Windows.WDK.x64.10.0.28000.3231"
+          $acxHeader = Join-Path $wdk "build\native\include\km\acx.h"
+          if (-not (Test-Path $wdk)) { throw "WDK NuGet package was not restored: $wdk" }
+          if (-not (Test-Path $acxHeader)) {
+            Get-ChildItem -Path $wdk -Recurse -Filter acx.h | Select-Object -First 10 FullName
+            throw "ACX 1.1 headers are missing from the restored WDK package."
+          }
+          Write-Host "WDK NuGet package and ACX headers found."
+
+      - name: Build unsigned ACX driver package
+        shell: pwsh
+        run: |
+          .\driver\acx\Build-Driver.ps1 -Configuration Release -SkipRestore
+
+      - name: Collect driver build outputs
+        if: always()
+        shell: pwsh
+        run: |
+          $out = ".\artifacts\MixPilot-ACX"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $files = Get-ChildItem ".\driver\acx" -Recurse -File |
+            Where-Object { $_.Name -in @("MixPilotAcx.sys", "MixPilotAcx.inf", "MixPilotAcx.cat", "MixPilotAcx.pdb") }
+          foreach ($file in $files) {
+            $destination = Join-Path $out $file.Name
+            Copy-Item $file.FullName $destination -Force
+            Write-Host "Collected $($file.FullName)"
+          }
+          if (-not (Test-Path (Join-Path $out "MixPilotAcx.sys"))) {
+            Write-Host "No SYS output was produced; build may have failed before link."
+          }
+
+      - name: Upload ACX driver build logs and package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixPilot-ACX-x64
+          path: artifacts/MixPilot-ACX
+          if-no-files-found: warn
+          retention-days: 14

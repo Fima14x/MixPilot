@@ -292,3 +292,12 @@ When starting a new chat or coding session:
 4. Identify the next smallest deliverable that advances real functionality.
 5. Implement code, tests and docs together.
 6. Build and inspect logs before saying a change works.
+
+## ACX build automation update — 2026-12-31
+
+- Added `driver/acx/packages.config` pinned to Microsoft Windows SDK/WDK NuGet 10.0.28000.3231 (x64).
+- Added `driver/acx/Directory.Build.props` to import the restored WDK/SDK native build props into the ACX solution.
+- Updated `Build-Driver.ps1` to restore the pinned packages by default, verify the WDK props are present and build the x64 ACX solution. `-SkipRestore` is available for CI after an explicit restore.
+- Added `.github/workflows/build-driver.yml` on the `windows-2025-vs2026` runner. It restores the WDK packages, checks for ACX headers, builds the unsigned ACX package and uploads build outputs/logs.
+- This pipeline has not run yet. Its first result must be treated as the actual first WDK compile, not assumed successful. Any WDK compile/INF errors must be fixed before driver readiness is claimed.
+- The workflow uses the Microsoft WDK NuGet/Visual Studio 2026 approach documented in the Microsoft driver samples and WDK guidance. ACX 1.1 is the supported current ACX model and requires at least KMDF 1.31.
