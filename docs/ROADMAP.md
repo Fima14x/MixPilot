@@ -15,7 +15,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Click-free 5 ms smoothing for channel gain/sends/pan, mute/enable/solo transitions and bus masters.
 - [x] Windows cloud-build workflow added.
 - [x] Verify a successful Windows x64 Actions build, WPF publish and ZIP artifact upload.
-- [ ] Download and inspect the ZIP payload, then launch it on a Windows test machine.
+- [x] Download and inspect the Windows ZIP payload; confirm the app EXE, managed DLL and native DLL are x64.
+- [ ] Launch the app and verify device enumeration/audio setup on a Windows test machine.
 - [ ] Verify Android Actions build and APK on a physical phone.
 
 ## Milestone 1 — Windows endpoint catalog
@@ -48,8 +49,9 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Research and select maintained driver architecture: ACX 1.1 on KMDF using the current Microsoft AudioCodec sample as the baseline.
 - [x] Add an ACX 1.1/KMDF source scaffold for five distinct GAME/CHAT/MEDIA/AUX render circuits and matching INF interfaces.
 - [x] Add a dedicated GitHub Actions workflow that restores WDK/SDK NuGet packages and attempts the x64 ACX driver build.
-- [ ] Build/validate the ACX driver with WDK and verify all five endpoints enumerate in Windows.
-- [x] ACX MIX capture circuit and INF endpoint source implemented; WDK build and runtime validation pending.
+- [x] Build the ACX 1.1/KMDF x64 driver with WDK; verify that CI produces the AMD64 `MixPilotAcx.sys`, INF and CAT package.
+- [ ] Install the unsigned test package in a disposable Windows VM and verify that all five render endpoints and the MIX capture endpoint enumerate.
+- [x] ACX MIX capture circuit and INF endpoint source implemented and included in the successful x64 WDK build; endpoint runtime validation pending.
 - [x] Native SPSC MIX BUS ring and read API.
 - [x] Background desktop-to-driver packet transport source with bounded packets and acceptance counts.
 - [ ] Packet timing, driver back-pressure recovery and sustained clock-drift validation.
@@ -57,7 +59,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Connect MIX BUS to the virtual capture endpoint in source (native FIFO → desktop worker → IOCTL → kernel ring → ACX packet callback); runtime validation pending.
 - [ ] Test independent playback endpoint selection in actual applications/games.
 - [ ] Driver package, install/update/repair/uninstall and rollback.
-- [ ] Test-signed driver validation in a disposable Windows VM or dedicated test machine.
+- [ ] Test-sign and install the driver in a disposable Windows VM or dedicated test machine.
 - [ ] Production signing/distribution approach documented.
 
 ## Milestone 4 — Complete DSP and routing

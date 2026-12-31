@@ -34,13 +34,19 @@ Build and validation status
 ---------------------------
 
 An independent GitHub Actions workflow now restores the pinned WDK/SDK
-NuGet packages and builds the x64 ACX solution using Visual Studio 2026.
+NuGet packages and successfully builds the x64 ACX solution using Visual Studio 2026.
 The project uses the current WDK 10.0.28000.3231 package set and ACX 1.1 /
-KMDF 1.31. This CI job only compiles and packages the driver; it never
-installs it or signs it for production.
+KMDF 1.31. The successful run on commit `68eb945` produced `MixPilotAcx.sys`,
+INF, CAT and PDB. The SYS is AMD64/x64, 54,272 bytes, SHA256
+`aa1bdf4a4f699e8c0b72d7e03edaf3887051bd30be8495d431e61787e1eb6453`.
+The WDK Signability test completed. The CI package is unsigned and is not
+installed by the workflow.
+
+Build artifact: https://github.com/Fima14x/MixPilot/actions/runs/52931538759
+
 
 Still required:
-- Build x64 with the supported WDK / KMDF 1.31 / ACX 1.1 toolchain.
+- Install the unsigned test package in a disposable Windows VM or dedicated test machine using an appropriate test-signing setup.
 - Validate the INF and all five render plus MIX capture endpoints on Windows.
 - Confirm Windows shared-mode loopback delivers data from each render endpoint.
 - Verify MixPilot MIX recording in OBS/Discord and check packet underruns,

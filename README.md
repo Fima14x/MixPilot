@@ -32,14 +32,19 @@ This is still an engineering build, not a validated release. The source now cont
 - A bounded kernel SPSC packet ring, a versioned WDF IOCTL producer, and a desktop background worker that transfers MIX BUS frames to the capture endpoint.
 - Native Android and WPF control surfaces; phone/network connectivity is not part of the audio path.
 
-The driver and desktop transport changes are source-level and have **not yet passed a WDK build, driver installation or runtime endpoint tests**. The five virtual render circuits and capture endpoint must be installed and verified on Windows before they can be used by games, Discord or OBS. The render/loopback route, kernel/user transport latency, long-duration clock drift, device-loss recovery and clean installation/uninstallation still require integration testing. Do not install an unverified test driver on a daily-use PC.
+The ACX driver has now completed its first successful x64 WDK build: CI produced `MixPilotAcx.sys`, INF and CAT, and the WDK Signability test completed. The package is unsigned and has **not yet been installed or runtime-tested**. The five virtual render circuits and capture endpoint must be installed and verified on Windows before they can be used by games, Discord or OBS. The render/loopback route, kernel/user transport latency, long-duration clock drift, device-loss recovery and clean installation/uninstallation still require integration testing. Do not install an unverified test driver on a daily-use PC.
 
 ## CI status — 2026-12-31
 
-- The Windows x64 workflow has successfully compiled the native engine, passed CTest, published the WPF app and uploaded the self-contained ZIP artifact (successful run on commit `bbc148c`).
-- Portable C++ engine/API tests also pass on the current branch head.
-- A separate ACX/WDK workflow is enabled. Its last completed attempt compiled `SamplesCommon.lib`, then stopped because MSBuild could not locate `stampinf.exe`. The build script now searches the restored WDK/SDK NuGet packages for StampInf and adds its directory to `PATH`; that correction is being rebuilt.
-- **No `MixPilotAcx.sys` has been produced or runtime-validated yet.** Endpoint installation, enumeration and real audio routing remain pending.
+Latest verified branch head: `68eb945` (`feature/windows-cloud-build`).
+
+- Windows x64 workflow: successful. The published package contains `MixPilot.exe`, `MixPilot.dll` and `MixPilotNative.dll`; all three are x64 PE files. The ZIP artifact was downloaded and inspected.
+- Portable C++ engine/API tests: successful on the same branch head.
+- ACX/WDK x64 workflow: successful. CI compiled and packaged `MixPilotAcx.sys`, `MixPilotAcx.inf` and `MixPilotAcx.cat`; the WDK Signability test completed.
+- Driver artifact: [MixPilot-ACX-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52931538759). SYS SHA256: `aa1bdf4a4f699e8c0b72d7e03edaf3887051bd30be8495d431e61787e1eb6453`.
+- Windows app artifact: [MixPilot-Windows-x64 (Actions run)](https://github.com/Fima14x/MixPilot/actions/runs/52931538719).
+
+The driver package is **unsigned and not installed**. Successful compilation does not yet verify endpoint enumeration, real loopback audio, MIX recording in OBS/Discord, transport latency or recovery. Test installation must happen in a disposable Windows VM or dedicated test machine, not on a daily-use PC.
 
 VST/VST3 hosting is explicitly outside the current project scope.
 

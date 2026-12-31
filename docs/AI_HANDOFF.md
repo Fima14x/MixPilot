@@ -2,27 +2,46 @@
 
 > Implementation history and current verified status — 2026-12-31. The newest status section takes precedence over earlier snapshots below.
 
-## Current verified status — 2026-12-31, branch head `1ea5bc8`
+## Current verified status — 2026-12-31, branch head `68eb945`
 
 Repository: `Fima14x/MixPilot`; branch: `feature/windows-cloud-build`; PR: #1.
 
-Recent corrective commits:
-- `bbc148c` — removed duplicate `PAGED_CODE_SEG` annotation from `CCaptureStreamEngine::Run()`. This let the ACX shared library compile.
+### Latest corrective implementation commits
+
+- `bbc148c` — removed duplicate `PAGED_CODE_SEG` annotation from `CCaptureStreamEngine::Run()`.
 - `915038e` — releases MIX ring ownership during `CCaptureStreamEngine::ReleaseHardware()`, adds a 250 ms reconnect backoff to the desktop IOCTL worker, and corrects an obsolete INF comment.
-- `1ea5bc8` — repairs StampInf discovery in `Build-Driver.ps1`. It searches the restored WDK/SDK package tree, prefers a tool under an `x64` directory and prepends that directory to the process PATH.
+- `1ea5bc8` — corrected StampInf tool lookup.
+- `c654c69` — refreshed README, architecture, roadmap and durable handoff.
+- `9738f10` — removed the duplicated trailing block in `Build-Driver.ps1` that caused a PowerShell parser error.
+- `7960146` — fixed two malformed container GUIDs, removed `constexpr` from the WDK `FIELD_OFFSET` size, and selected 64-bit MSBuild so WDK's x64 INF verifier DLL is used.
+- `68eb945` — inlined `CCaptureStreamEngine::GetCapturePacket()` in the class definition and removed its out-of-line implementation, resolving the final link error.
 
-Verified CI:
-- Windows user-mode build on `bbc148c`: CMake compiled the native DLL/tests, CTest passed, WPF `dotnet publish` passed, DLL presence was checked, and the ZIP artifact was uploaded.
-- Portable C++ engine/API tests passed on `bbc148c` and also passed for the current `1ea5bc8` branch head.
-- The ACX WDK workflow restores the WDK/SDK NuGet packages and finds ACX 1.1 headers. The `SamplesCommon.lib` project compiled after the duplicate annotation fix.
-- The last completed driver-project build stopped at `TRK0005: Failed to locate: stampinf.exe`. The StampInf path fix is on the current branch and is being tested by Actions run `52930033765`; do not assume it works until that run completes and the log confirms the driver project links and packages.
+### Verified Actions
 
-Current build run links:
-- ACX/WDK: https://github.com/Fima14x/MixPilot/actions/runs/52930033765
-- Windows x64: https://github.com/Fima14x/MixPilot/actions/runs/52930033800
-- Portable C++ tests: https://github.com/Fima14x/MixPilot/actions/runs/52930033735
+All three workflows succeeded on commit `68eb945b2b17057250878103a576358b4c609cbf`:
 
-Important: no `MixPilotAcx.sys` has been confirmed produced, no driver has been installed, and no virtual endpoint/audio loopback/MIX capture runtime test has been performed. Treat those as outstanding. Never call the project complete based on a passing app build or shared-library compile.
+- Windows app: https://github.com/Fima14x/MixPilot/actions/runs/52931538719
+- Portable C++ engine/API tests: https://github.com/Fima14x/MixPilot/actions/runs/52931538713
+- ACX/WDK x64 driver: https://github.com/Fima14x/MixPilot/actions/runs/52931538759
+
+Windows app artifact:
+- Artifact name: `MixPilot-Windows-x64`, artifact ID `18315977479`.
+- Downloaded and inspected the outer Actions artifact and the nested application ZIP.
+- Inner package contains `MixPilot.exe`, `MixPilot.dll`, `MixPilotNative.dll` and runtime dependencies; EXE and both application DLLs are AMD64/x64 PE binaries.
+- `MixPilot.exe` SHA256: `139f4748901a13835c0cd83659077343951f06cece7afd7fef3fc35b33dc3b4b`.
+- `MixPilotNative.dll` SHA256: `fb901fc3633a1a9b45040bcb9e0d0b44df3ce08b38b5f237354099aa010beb07`.
+
+ACX driver artifact:
+- Artifact name: `MixPilot-ACX-x64`, artifact ID `18314464806`.
+- The build log confirms the linker produced `MixPilotAcx.sys`, and the WDK Signability test completed.
+- Downloaded and inspected the ZIP. It contains `MixPilotAcx.sys` (54,272 bytes), `MixPilotAcx.inf`, `MixPilotAcx.cat` and `MixPilotAcx.pdb`.
+- PE machine type is `0x8664` (AMD64/x64).
+- `MixPilotAcx.sys` SHA256: `aa1bdf4a4f699e8c0b72d7e03edaf3887051bd30be8495d431e61787e1eb6453`.
+- The INF contains five render interfaces (GAME/CHAT/MEDIA/AUX1/AUX2) and one capture interface (MIX), with expected friendly names.
+
+### Important validation boundary
+
+The successful CI build produces an **unsigned** x64 kernel driver package. No driver has yet been installed on a Windows machine, and no virtual endpoint enumeration, real render loopback, OBS/Discord MIX capture, latency, clock-drift or device-recovery runtime tests have been performed. Do not instruct the user to install an unsigned/test driver on their daily PC. Next step is to set up a disposable Windows VM or dedicated test machine, use an appropriate test-signing process, install the package, and verify all six endpoints and the complete audio route.
 
 ## Current branch work and CI findings
 
