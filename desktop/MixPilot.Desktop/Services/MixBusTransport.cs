@@ -142,16 +142,12 @@ public sealed class MixBusTransport : IDisposable
                         break;
                     }
 
-                    if (accepted == 0)
-                    {
-                        SetStatus("MIX driver connected; capture endpoint is idle");
-                    }
-                    else if (accepted < frames)
+                    if (accepted < frames)
                     {
                         var total = Interlocked.Add(ref _rejectedFrames, frames - accepted);
-                        SetStatus($"MIX driver connected · {total:N0} frames not queued");
+                        SetStatus($"MIX driver connected · {total:N0} frames rejected (capture idle or queue full)");
                     }
-                    else if (Status.Contains("not queued", StringComparison.Ordinal))
+                    else if (Status.Contains("rejected", StringComparison.Ordinal))
                     {
                         SetStatus("MIX driver connected; capture endpoint active");
                     }

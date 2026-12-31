@@ -38,17 +38,25 @@ public partial class AudioSetupWindow : Window
     {
         try
         {
-            var captureDevices = WindowsAudioDevices.Enumerate(AudioDeviceFlow.Capture)
+            var allCaptureDevices = WindowsAudioDevices.Enumerate(AudioDeviceFlow.Capture)
                 .Where(x => x.IsActive).ToList();
+            // The virtual MIX capture endpoint is an output for OBS/Discord,
+            // not a physical input to the WASAPI mixer. Never allow feedback
+            // by offering it in the physical microphone selector.
+            var physicalCaptureDevices = allCaptureDevices
+                .Where(x => !x.Name.StartsWith("MixPilot ", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            var mixCapturePresent = allCaptureDevices.Any(x =>
+                string.Equals(x.Name, "MixPilot MIX", StringComparison.OrdinalIgnoreCase));
             var allRenderDevices = WindowsAudioDevices.Enumerate(AudioDeviceFlow.Render)
                 .Where(x => x.IsActive).ToList();
             var physicalRenderDevices = allRenderDevices
                 .Where(x => !x.Name.StartsWith("MixPilot ", StringComparison.OrdinalIgnoreCase))
                 .ToList();
 
-            CaptureDeviceBox.ItemsSource = captureDevices;
+            CaptureDeviceBox.ItemsSource = physicalCaptureDevices;
             RenderDeviceBox.ItemsSource = physicalRenderDevices;
-            CaptureDeviceBox.SelectedItem = Pick(captureDevices, _state.CaptureDeviceId);
+            CaptureDeviceBox.SelectedItem = Pick(physicalCaptureDevices, _state.CaptureDeviceId);
             RenderDeviceBox.SelectedItem = Pick(physicalRenderDevices, _state.RenderDeviceId);
 
             // Match endpoints created by the MixPilot virtual driver by their
@@ -63,10 +71,11 @@ public partial class AudioSetupWindow : Window
                     _store.UpdateChannelAudioDevice(channel.Id, endpoint.Id);
             }
 
-            if (captureDevices.Count == 0 || physicalRenderDevices.Count == 0)
+            if (physicalCaptureDevices.Count == 0 || physicalRenderDevices.Count == 0)
                 StatusText.Text = "Windows did not report an active physical microphone or playback endpoint. Connect/enable the device and refresh.";
             else
-                StatusText.Text = $"Found {captureDevices.Count} capture endpoint(s), {physicalRenderDevices.Count} physical playback endpoint(s), and {allRenderDevices.Count - physicalRenderDevices.Count} MixPilot virtual endpoint(s).";
+                StatusText.Text = $"Physical MIC {physicalCaptureDevices.Count} · physical playback {physicalRenderDevices.Count} · virtual playback {allRenderDevices.Count - physicalRenderDevices.Count} · MixPilot MIX capture {(mixCapturePresent ? "present" : "not installed")}.";
+
         }
         catch (Exception ex)
         {

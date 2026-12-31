@@ -56,7 +56,8 @@ constexpr uint32_t kCaptureFifoFrames = 48000;
 
 class UniqueHandle final {
 public:
-    explicit UniqueHandle(HANDLE value = nullptr) noexcept : value_(value) {}
+    UniqueHandle() noexcept = default;
+    explicit UniqueHandle(HANDLE value) noexcept : value_(value) {}
     ~UniqueHandle() { if (value_) CloseHandle(value_); }
     UniqueHandle(const UniqueHandle&) = delete;
     UniqueHandle& operator=(const UniqueHandle&) = delete;

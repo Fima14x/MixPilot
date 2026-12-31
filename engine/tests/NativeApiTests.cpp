@@ -84,7 +84,9 @@ int main() {
     MP_MasterParams master{ 1.0F, 1.0F, 0, 0 };
     mp_engine_set_masters(engine, &master);
 
-    constexpr std::size_t frames = 16;
+    // The engine intentionally smooths fader changes over 5 ms. Use a block
+    // long enough for the send to reach its steady-state value before checking it.
+    constexpr std::size_t frames = 4096;
     std::array<float, frames> inputL{}, inputR{}, mixL{}, mixR{}, hpL{}, hpR{};
     inputL.fill(0.25F);
     inputR.fill(-0.25F);
@@ -92,8 +94,8 @@ int main() {
     const float* right[]{ inputR.data() };
     require(mp_engine_process(engine, left, right, 1, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames) == 1,
             "native process accepts planar buffers");
-    near(mixL[0], 0.125F, "native MIX send is applied");
-    near(hpR[0], -0.25F, "native headphone send is independent");
+    near(mixL.back(), 0.125F, "native MIX send is applied after smoothing settles");
+    near(hpR.back(), -0.25F, "native headphone send is independent");
 
     MP_MeterValues meters{};
     mp_engine_get_meters(engine, 0, &meters);

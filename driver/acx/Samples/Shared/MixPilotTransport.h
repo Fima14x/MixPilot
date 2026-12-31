@@ -62,21 +62,29 @@ __forceinline ULONG MixPilotMixRingWrite(
         InterlockedCompareExchange(&g_MixPilotMixRing.Active, 0, 0) != 1)
         return 0;
 
-    ULONG accepted = 0;
-    for (ULONG frame = 0; frame < FrameCount; ++frame) {
-        const LONG64 write = InterlockedCompareExchange64(&g_MixPilotMixRing.WriteFrame, 0, 0);
-        const LONG64 read = InterlockedCompareExchange64(&g_MixPilotMixRing.ReadFrame, 0, 0);
-        if (write - read >= MIXPILOT_MIX_RING_CAPACITY_FRAMES) {
-            InterlockedIncrement64(&g_MixPilotMixRing.DroppedFrames);
-            continue;
-        }
+    // Snapshot the SPSC cursors once per packet. If the consumer advances
+    // during the copy, the producer merely leaves a little extra free space;
+    // it never overwrites unread frames.
+    const LONG64 write = InterlockedCompareExchange64(&g_MixPilotMixRing.WriteFrame, 0, 0);
+    const LONG64 read = InterlockedCompareExchange64(&g_MixPilotMixRing.ReadFrame, 0, 0);
+    const LONG64 queued = write > read ? write - read : 0;
+    const ULONG freeFrames = queued >= MIXPILOT_MIX_RING_CAPACITY_FRAMES
+        ? 0
+        : MIXPILOT_MIX_RING_CAPACITY_FRAMES - static_cast<ULONG>(queued);
+    const ULONG accepted = FrameCount < freeFrames ? FrameCount : freeFrames;
 
-        const ULONG index = static_cast<ULONG>(write % MIXPILOT_MIX_RING_CAPACITY_FRAMES) * 2;
+    for (ULONG frame = 0; frame < accepted; ++frame) {
+        const ULONG index = static_cast<ULONG>(
+            (write + frame) % MIXPILOT_MIX_RING_CAPACITY_FRAMES) * 2;
         g_MixPilotMixRing.Samples[index] = Samples[frame * 2];
         g_MixPilotMixRing.Samples[index + 1] = Samples[frame * 2 + 1];
-        InterlockedExchange64(&g_MixPilotMixRing.WriteFrame, write + 1);
-        ++accepted;
     }
+
+    // Publish the completed packet only after all of its samples are written.
+    InterlockedExchange64(&g_MixPilotMixRing.WriteFrame, write + accepted);
+    if (accepted < FrameCount)
+        InterlockedExchangeAdd64(
+            &g_MixPilotMixRing.DroppedFrames, static_cast<LONG64>(FrameCount - accepted));
     return accepted;
 }
 
