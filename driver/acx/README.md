@@ -38,8 +38,8 @@ packages and builds the x64 ACX solution using Visual Studio 2026.
 The project uses WDK 10.0.28000.3231 with ACX 1.1 / KMDF 1.31.
 
 Latest verified feature-branch build:
-- Workflow [run 52961046577](https://github.com/Fima14x/MixPilot/actions/runs/52961046577) succeeded.
-- Artifact [MixPilot-ACX-x64, ID 18328103380](https://github.com/Fima14x/MixPilot/actions/runs/52961046577/artifacts/18328103380).
+- Workflow [run 52962907631](https://github.com/Fima14x/MixPilot/actions/runs/52962907631) succeeded.
+- Artifact [MixPilot-ACX-x64, ID 18329670280](https://github.com/Fima14x/MixPilot/actions/runs/52962907631/artifacts/18329670280).
 - WDK x64 compilation, package collection and PowerShell helper AST validation passed.
 
 Format and capture path:
