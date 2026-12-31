@@ -12,6 +12,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] C++ DSP core with dual-bus summing, three-band EQ, gate, compressor and peak limiter.
 - [x] Exported C ABI and native engine/API tests.
 - [x] Desktop settings persistence.
+- [x] Explicit six-input routing contract (GAME/CHAT/MEDIA/AUX1/AUX2/MIC) and portable endpoint-name/index test.
 - [x] Click-free 5 ms smoothing for channel gain/sends/pan, mute/enable/solo transitions and bus masters.
 - [x] Windows cloud-build workflow added.
 - [x] Verify a successful Windows x64 Actions build, WPF publish and ZIP artifact upload.
@@ -64,7 +65,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Native SPSC MIX BUS ring and read API.
 - [x] Background desktop-to-driver packet transport source with bounded packets and acceptance counts.
 - [ ] Packet timing, driver back-pressure recovery and sustained clock-drift validation.
-- [ ] Connect each virtual render stream to the matching C++ engine input.
+- [x] Wire each configured virtual render endpoint ID to its matching C++ DSP input index in source (GAME→0, CHAT→1, MEDIA→2, AUX 1→3, AUX 2→4); runtime endpoint/audio validation remains pending.
+- [ ] Reconnect an individual virtual loopback source after endpoint invalidation without blocking the physical render path.
 - [x] Connect MIX BUS to the virtual capture endpoint in source (native FIFO → desktop worker → IOCTL → kernel ring → ACX packet callback); runtime validation pending.
 - [ ] Test independent playback endpoint selection in actual applications/games.
 - [ ] Driver package, install/update/repair/uninstall and rollback.
@@ -75,12 +77,15 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 
 - [ ] Verify all channel DSP parameters affect real live audio.
 - [ ] Complete gate/expander timing and EQ/compressor controls.
-- [ ] Improve limiter and add robust clipping/headroom handling.
+- [x] Add independent post-sum sample-peak safety guards to MIX and HEADPHONES (-1 dBFS ceiling, immediate attack, 80 ms release; no look-ahead true-peak guarantee).
+- [ ] Validate bus safety limiter and headroom on real Windows audio devices with calibrated signals.
+- [ ] Improve per-channel limiter and add further clipping/headroom diagnostics.
 - [ ] Complete MIC input/output gain and processing chain.
 - [ ] Implement and test genuine microphone noise suppression (no placeholder switch).
 - [ ] Verify all six strips feed both buses independently.
 - [ ] Verify MIX and HEADPHONES bus isolation using loopback/capture tests.
 - [x] Add real-time per-channel input/output and MIX/HEADPHONES bus peak meters to the desktop UI using the native DSP meter API.
+- [x] Show ACTIVE/INACTIVE/NOT FOUND diagnostics per virtual loopback route in Audio Setup.
 - [ ] Verify meter readings against calibrated test signals and physical audio loopback.
 
 ## Milestone 5 — Production operation
@@ -108,3 +113,8 @@ A compiling EXE/APK, UI controls, device names, or DSP unit tests alone do not s
 ## Driver implementation decision
 
 The selected implementation base is ACX 1.1 / KMDF, pinned to Microsoft Windows-driver-samples commit `bc620750290b6bd463a8168ade5e54255ab9cac7`. The source has five independent render circuits plus a MixPilot MIX capture circuit. The MIX packet path uses a bounded nonpaged SPSC ring and a sequential WDF IOCTL queue; a desktop worker submits PCM16 MIX packets without blocking the WASAPI callback. The WDK build, endpoint installation, runtime capture/render behaviour and back-pressure still require validation. The sample's synthetic tone capture path is bypassed by MixPilot's real ring reader.
+
+
+## Feature-branch implementation note — 2026-12-31
+
+The source-level mapping and post-sum bus guards above are implemented on `feature/windows-cloud-build`. They must not be treated as runtime-verified until fresh CI passes and the installed driver exposes the endpoints on a disposable Windows VM or dedicated test machine.
