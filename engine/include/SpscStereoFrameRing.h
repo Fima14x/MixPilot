@@ -63,8 +63,14 @@ public:
     }
 
     std::size_t availableFrames() const noexcept {
-        const std::uint64_t writeFrame = writeFrame_.load(std::memory_order_acquire);
+        // Read the consumer cursor first, then the producer cursor. The reverse
+        // order can observe an old write value followed by a newer read value
+        // while the consumer advances, making unsigned subtraction underflow
+        // and reporting a falsely full FIFO to the diagnostics UI.
         const std::uint64_t readFrame = readFrame_.load(std::memory_order_acquire);
+        const std::uint64_t writeFrame = writeFrame_.load(std::memory_order_acquire);
+        if (writeFrame <= readFrame)
+            return 0;
         return static_cast<std::size_t>(
             std::min<std::uint64_t>(writeFrame - readFrame, CapacityFrames));
     }
