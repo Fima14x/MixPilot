@@ -963,31 +963,6 @@ CCaptureStreamEngine::ReleaseHardware()
 _Use_decl_annotations_
 PAGED_CODE_SEG
 NTSTATUS
-CCaptureStreamEngine::GetCapturePacket(
-    _Out_   ULONG* LastCapturePacket,
-    _Out_   ULONGLONG* QPCPacketStart,
-    _Out_   BOOLEAN* MoreData
-)
-{
-    NTSTATUS status = STATUS_SUCCESS;
-    ULONG currentPacket;
-    LONGLONG qpcPacketStart;
-
-    PAGED_CODE();
-
-    currentPacket = (ULONG)InterlockedCompareExchange((LONG*)&m_CurrentPacket, -1, -1);
-    qpcPacketStart = InterlockedCompareExchange64(&m_LastPacketStart.QuadPart, -1, -1);
-
-    *LastCapturePacket = currentPacket - 1;
-    *QPCPacketStart = (ULONGLONG)qpcPacketStart;
-    *MoreData = FALSE;
-
-    return status;
-}
-
-_Use_decl_annotations_
-PAGED_CODE_SEG
-NTSTATUS
 CCaptureStreamEngine::Run()
 {
     if (!m_MixRingActive)

@@ -380,12 +380,27 @@ public:
     NTSTATUS
     Pause() override;
 
+    __drv_maxIRQL(PASSIVE_LEVEL)
+    PAGED_CODE_SEG
     NTSTATUS
     GetCapturePacket(
-        _Out_   ULONG         * LastCapturePacket,
-        _Out_   ULONGLONG     * QPCPacketStart,
-        _Out_   BOOLEAN       * MoreData
-        );
+        _Out_ ULONG* LastCapturePacket,
+        _Out_ ULONGLONG* QPCPacketStart,
+        _Out_ BOOLEAN* MoreData
+    )
+    {
+        PAGED_CODE();
+
+        const ULONG currentPacket = static_cast<ULONG>(
+            InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(&m_CurrentPacket), -1, -1));
+        const LONGLONG qpcPacketStart = InterlockedCompareExchange64(
+            &m_LastPacketStart.QuadPart, -1, -1);
+
+        *LastCapturePacket = currentPacket - 1;
+        *QPCPacketStart = static_cast<ULONGLONG>(qpcPacketStart);
+        *MoreData = FALSE;
+        return STATUS_SUCCESS;
+    }
 
 protected:
     ToneGenerator   m_ToneGenerator;
