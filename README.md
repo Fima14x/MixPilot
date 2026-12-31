@@ -22,6 +22,8 @@ MixPilot is being developed as a native Windows audio mixer with a native Androi
 3. Run `build-windows.bat` from the project root.
 4. Run `start-mixpilot.bat`.
 
+The Windows Actions artifact is self-contained: download `MixPilot-Windows-x64`, extract it **once**, then run `MixPilot.exe`. The package includes `README-FIRST-RUN.txt` with the current routing/driver limits and remote pairing instructions. The local `build-windows.bat` path remains available for source builds.
+
 For the Android remote, install JDK 17+, Android SDK Platform 36 and Gradle 9.3.1, then open `mobile/android` in Android Studio or run `mobile\android\build-android.bat`. See `mobile/android/README.md`.
 
 ## Current limitations — important

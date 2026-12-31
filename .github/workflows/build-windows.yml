@@ -52,24 +52,49 @@ jobs:
       - name: Publish WPF application
         run: dotnet publish desktop/MixPilot.Desktop/MixPilot.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/MixPilot
 
-      - name: Verify native DLL is packaged
+      - name: Verify Windows package
         shell: pwsh
         run: |
-          $dll = "artifacts/MixPilot/MixPilotNative.dll"
-          if (-not (Test-Path $dll)) {
-            Write-Error "MixPilotNative.dll was not copied to the publish directory."
-            Get-ChildItem -Recurse artifacts
-            exit 1
+          $required = @("MixPilot.exe", "MixPilot.dll", "MixPilotNative.dll")
+          foreach ($file in $required) {
+            $path = Join-Path "artifacts/MixPilot" $file
+            if (-not (Test-Path $path)) {
+              Write-Error "$file is missing from the self-contained publish directory."
+              Get-ChildItem -Recurse artifacts
+              exit 1
+            }
           }
 
-      - name: Create ZIP package
+      - name: Create first-run guide
         shell: pwsh
-        run: Compress-Archive -Path "artifacts/MixPilot/*" -DestinationPath "artifacts/MixPilot-Windows-x64.zip" -Force
+        run: |
+          @'
+          MixPilot 0.3.0-dev — first launch
+
+          1. Extract this entire folder to a normal writable location.
+          2. Run MixPilot.exe. No separate .NET runtime installation is required.
+          3. Open AUDIO DEVICES, select the physical microphone and headphones/speakers,
+             then press START. Use headphones while testing microphone monitoring.
+          4. The physical MIC -> DSP -> HEADPHONES route is the currently available
+             end-to-end route without the kernel virtual audio driver.
+          5. GAME / CHAT / MEDIA / AUX virtual playback devices and the MixPilot MIX
+             recording endpoint require the separate ACX driver. The CI package is
+             an unsigned test package and has not been runtime-validated. Do not
+             install it on a daily-use PC.
+          6. To use the Android remote, keep both devices on the same trusted private
+             Wi-Fi/LAN. Enter the PC IPv4 address shown in MixPilot, port 8766, and
+             the current six-digit pairing code. Do not expose port 8766 to the internet.
+          7. Use OPEN LOGS in the desktop app to find diagnostics under
+             %LocalAppData%\MixPilot\logs\.
+
+          This is an engineering build. Virtual endpoints, driver installation and
+          real-world audio stability still require Windows VM / hardware validation.
+          '@ | Set-Content -Path "artifacts/MixPilot/README-FIRST-RUN.txt" -Encoding UTF8
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: MixPilot-Windows-x64
-          path: artifacts/MixPilot-Windows-x64.zip
+          path: artifacts/MixPilot/
           if-no-files-found: error
           retention-days: 14
