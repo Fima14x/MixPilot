@@ -87,6 +87,7 @@ public sealed class MixBusTransport : IDisposable
         var right = new float[MaxPacketFrames];
         var packet = new byte[8 + MaxPacketFrames * 4];
 
+        var finalStatus = "MIX transport stopped";
         try
         {
             while (!_stopEvent.WaitOne(0))
@@ -158,11 +159,12 @@ public sealed class MixBusTransport : IDisposable
         }
         catch (Exception ex)
         {
-            SetStatus($"MIX transport error: {ex.Message}");
+            AppLog.Error("MIX transport worker", ex);
+            finalStatus = $"MIX transport error: {ex.Message}";
         }
         finally
         {
-            SetStatus("MIX transport stopped");
+            SetStatus(finalStatus);
         }
     }
 

@@ -30,6 +30,7 @@ public sealed class MixerStateStore : IDisposable
         _filePath = Path.Combine(folder, "state.json");
         State = Load();
         Subscribe();
+        AppLog.Info("Settings", $"State loaded from {_filePath}.");
         _saveTimer = new Timer(_ => QueueSave(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -76,7 +77,10 @@ public sealed class MixerStateStore : IDisposable
                 }
             }
         }
-        catch { /* A damaged state file must not prevent the mixer from starting. */ }
+        catch (Exception ex)
+        {
+            AppLog.Error("Settings load; defaults will be used", ex);
+        }
         return new MixerState();
     }
 
@@ -112,7 +116,10 @@ public sealed class MixerStateStore : IDisposable
                 File.WriteAllText(temp, JsonSerializer.Serialize(State, _jsonOptions));
                 File.Move(temp, _filePath, true);
             }
-            catch { /* The live mixer remains usable if profile persistence is temporarily unavailable. */ }
+            catch (Exception ex)
+            {
+                AppLog.Error("Settings save; current session remains active", ex);
+            }
         }
     }
 

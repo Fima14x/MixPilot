@@ -17,6 +17,8 @@ public sealed class RemoteControlServer : IAsyncDisposable
     private readonly TcpListener _listener = new(IPAddress.Any, Port);
     private readonly CancellationTokenSource _stop = new();
     private readonly ConcurrentDictionary<Guid, ClientSession> _clients = new();
+    private int _activeConnectionCount;
+    private int _authenticatedClientCount;
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private Task? _acceptTask;
 
@@ -49,17 +51,26 @@ public sealed class RemoteControlServer : IAsyncDisposable
             while (!cancellationToken.IsCancellationRequested)
             {
                 var tcp = await _listener.AcceptTcpClientAsync(cancellationToken);
+                // Keep unauthenticated sockets from consuming unbounded tasks/memory.
+                if (Interlocked.Increment(ref _activeConnectionCount) > 12)
+                {
+                    Interlocked.Decrement(ref _activeConnectionCount);
+                    tcp.Dispose();
+                    continue;
+                }
                 _ = HandleClientAsync(tcp, cancellationToken);
             }
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
         catch (SocketException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) { AppLog.Error("Remote TCP accept loop", ex); }
     }
 
     private async Task HandleClientAsync(TcpClient tcp, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
+        var authenticated = false;
         await using var session = new ClientSession(tcp);
         try
         {
@@ -80,11 +91,12 @@ public sealed class RemoteControlServer : IAsyncDisposable
                 }
             }
 
-            if (_clients.Count >= 4)
+            if (!TryReserveAuthenticatedClient())
             {
                 await session.SendAsync(new { type = "auth_error", message = "Too many connected devices" }, _jsonOptions);
                 return;
             }
+            authenticated = true;
             _clients[id] = session;
             ClientCountChanged?.Invoke(_clients.Count);
             await session.SendAsync(new { type = "auth_ok", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
@@ -93,6 +105,11 @@ public sealed class RemoteControlServer : IAsyncDisposable
             {
                 var line = await session.Reader.ReadLineAsync(cancellationToken);
                 if (line is null) break;
+                if (line.Length > 16 * 1024)
+                {
+                    await session.SendAsync(new { type = "error", message = "Command is too large" }, _jsonOptions);
+                    break;
+                }
                 try { HandleMessage(line); }
                 catch { await session.SendAsync(new { type = "error", message = "Некорректная команда" }, _jsonOptions); }
             }
@@ -103,10 +120,27 @@ public sealed class RemoteControlServer : IAsyncDisposable
         catch (ObjectDisposedException) { }
         catch (JsonException) { }
         catch (InvalidOperationException) { }
+        catch (Exception ex) { AppLog.Error("Remote TCP client", ex); }
         finally
         {
-            _clients.TryRemove(id, out _);
-            ClientCountChanged?.Invoke(_clients.Count);
+            var wasConnected = _clients.TryRemove(id, out _);
+            if (authenticated)
+                Interlocked.Decrement(ref _authenticatedClientCount);
+            Interlocked.Decrement(ref _activeConnectionCount);
+            if (wasConnected)
+                ClientCountChanged?.Invoke(_clients.Count);
+        }
+    }
+
+    private bool TryReserveAuthenticatedClient()
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _authenticatedClientCount);
+            if (current >= 4)
+                return false;
+            if (Interlocked.CompareExchange(ref _authenticatedClientCount, current + 1, current) == current)
+                return true;
         }
     }
 
