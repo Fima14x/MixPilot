@@ -44,7 +44,8 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Bounded FIFO-occupancy adaptive capture/render clock-drift correction with fractional interpolation and portable unit tests.
 - [ ] Real-device long-duration drift and sample-rate stress testing.
 - [x] Detect primary WASAPI endpoint invalidation and retry opening the saved mic/output IDs with interruptible bounded backoff.
-- [ ] Validate reconnect after unplug/replug, USB power transitions and audio-driver restart on real Windows hardware; optional loopback sources still need per-endpoint recovery.
+- [x] Add bounded automatic host reopen with exponential backoff when a loopback source is invalidated (full-host restart; brief physical audio interruption).
+- [ ] Validate reconnect after unplug/replug, USB power transitions and audio-driver restart on real Windows hardware; verify that the full-host restart is stable on real devices.
 - [x] Bounded SPSC MIX BUS FIFO and native read API for background transport.
 - [x] Background desktop-to-driver MIX transport source implemented; Windows runtime delivery still needs validation.
 - [ ] Sample rate / channel format negotiation and conversion.
@@ -69,6 +70,7 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 - [x] Resolve WPF endpoint IDs by stable strip identity and reject a channel collection that does not match the native six-strip order; Windows CI build passed.
 - [ ] Reconnect an individual virtual loopback source after endpoint invalidation without blocking the physical render path.
 - [x] Connect MIX BUS to the virtual capture endpoint in source (native FIFO → desktop worker → IOCTL → kernel ring → ACX packet callback); runtime validation pending.
+- [x] Accept only the advertised PCM formats in ACX render and MIX capture pin callbacks; remove sample WAV/tone-generator initialization from MixPilot MIX capture.
 - [ ] Test independent playback endpoint selection in actual applications/games.
 - [ ] Driver package, install/update/repair/uninstall and rollback.
 - [ ] Test-sign and install the driver in a disposable Windows VM or dedicated test machine.
@@ -92,9 +94,11 @@ VST/VST3 hosting is explicitly excluded from the current product scope. Do not t
 ## Milestone 5 — Production operation
 
 - [ ] Service lifecycle independent of WPF and Android connectivity.
+- [x] Preserve unreadable settings JSON to a timestamped backup before loading defaults.
 - [ ] Safe settings migration, atomic persistence and recovery from corrupt settings.
 - [ ] Profiles / saved mixer snapshots.
 - [x] Add Android reconnect with bounded retry backoff and periodic state heartbeat; CI APK build passes.
+- [x] Detect half-open TCP connections with a 15-second read timeout; make manual cancel close an in-flight connect and bind queued writes to their original socket session.
 - [ ] Verify phone pairing, slider response and Wi-Fi reconnect on a physical device.
 - [ ] Secure device pairing, authentication and encrypted LAN transport.
 - [ ] Installer, upgrade, repair, rollback and uninstall tested from a clean system.
