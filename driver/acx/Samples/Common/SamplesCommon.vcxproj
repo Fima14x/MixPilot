@@ -159,6 +159,7 @@
     <ClInclude Include="ToneGenerator.h" />
     <ClInclude Include="Trace.h" />
     <ClInclude Include="Trace_macros.h" />
+    <ClInclude Include="..\Shared\MixPilotTransport.h" />
     <ClInclude Include="WaveReader.h" />
   </ItemGroup>
   <ItemGroup>

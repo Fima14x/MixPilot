@@ -194,6 +194,13 @@ Return Value:
     ACX_DEVICEINIT_CONFIG_INIT(&devInitCfg);
     RETURN_IF_FAILED(AcxDeviceInitInitialize(DeviceInit, &devInitCfg));
 
+    // The desktop control app runs as an interactive user, not as SYSTEM.
+    // Grant that session read/write access to the private MIX packet interface.
+    DECLARE_CONST_UNICODE_STRING(
+        mixPilotTransportSddl,
+        L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)");
+    RETURN_IF_FAILED(WdfDeviceInitAssignSDDLString(DeviceInit, &mixPilotTransportSddl));
+
     //
     // Initialize the pnpPowerCallbacks structure.  Callback events for PNP
     // and Power are specified here.  If you don't supply any callbacks,

@@ -27,6 +27,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Trace.h" />
+    <ClInclude Include="..\..\Shared\MixPilotTransport.h" />
   </ItemGroup>
   <ItemGroup>
     <Inf Include="MixPilotAcx.inf" />
