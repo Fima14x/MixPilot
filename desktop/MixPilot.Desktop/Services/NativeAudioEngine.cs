@@ -64,7 +64,6 @@ public sealed class NativeAudioEngine : IDisposable
 
     private static void ValidateNativeAudioStatusLayout()
     {
-        var type = typeof(Native.AudioHostStatusNative);
         var size = Marshal.SizeOf<Native.AudioHostStatusNative>();
         if (size != 112 ||
             Marshal.OffsetOf<Native.AudioHostStatusNative>(nameof(Native.AudioHostStatusNative.LoopbackErrorGame)).ToInt32() != 88 ||
