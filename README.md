@@ -11,7 +11,8 @@ MixPilot is being developed as a native Windows audio mixer with a native Androi
 - Per-channel Mute/Solo and Gate/EQ/Compressor/Limiter switches.
 - Independent MIX and HEADPHONES master levels and mute.
 - LAN pairing with a six-digit session code and live state synchronization.
-- C++ DSP core with independent buses, three-band parametric EQ, gate, compressor and peak limiter.
+- C++ DSP core with independent buses, three-band parametric EQ, gate, compressor, per-channel peak limiter and independent post-sum bus safety guards.
+- Explicit GAME/CHAT/MEDIA/AUX 1/AUX 2/MIC channel index contract with a portable automated mapping test.
 - C ABI (`MixPilotNative`) for the desktop application to send parameters to the C++ engine.
 - Per-channel processing parameters are editable from both native clients and saved locally on the PC.
 
@@ -38,7 +39,7 @@ The ACX driver has now completed its first successful x64 WDK build: CI produced
 
 ## CI status — 2026-12-31
 
-Latest verified code head: `29d9cf307410e3d9aac64c7320a803e5a28af2ee` (`feature/windows-cloud-build`), PR #1.
+Previous verified code head: `29d9cf307410e3d9aac64c7320a803e5a28af2ee` (`feature/windows-cloud-build`), PR #1. Subsequent feature-branch source changes are documented in `docs/AI_HANDOFF.md`; fresh CI results for those newer commits are still pending.
 
 - Windows x64 WPF/native package build: [run 52944299640](https://github.com/Fima14x/MixPilot/actions/runs/52944299640), successful. Artifact `18321460796`; extracted and inspected directly: root contains `MixPilot.exe`, `MixPilot.dll`, `MixPilotNative.dll` and `README-FIRST-RUN.txt`; no nested ZIP. All three binaries are AMD64/x64 PE files.
   - EXE SHA256: `a6364b96b192053b9efe9fbc3d944263634088e1aaab0600aa5056d8fca5fbf6`
