@@ -1,0 +1,185 @@
+/*++
+;
+; Copyright (c) Microsoft Corporation.  All rights reserved.
+;
+;   THIS CODE AND INFORMATION IS PROVIDED "AS IS" WITHOUT WARRANTY OF ANY
+;   KIND, EITHER EXPRESSED OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+;   IMPLIED WARRANTIES OF MERCHANTABILITY AND/OR FITNESS FOR A PARTICULAR
+;   PURPOSE.
+;
+;Module Name:
+;
+;    MixPilotAcx.INF
+;
+;--*/
+
+[Version]
+Signature="$WINDOWS NT$"
+Class=MEDIA
+ClassGuid={4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider=%ProviderName%
+DriverVer=12/31/2026, 1.0.0.0
+CatalogFile=MixPilotAcx.cat
+PnpLockDown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+;*****************************************
+; Audio Device Install Section
+;*****************************************
+
+[Manufacturer]
+%StdMfg%=Standard,NT$ARCH$.10.0...19041
+
+[Standard.NT$ARCH$.10.0...19041]
+%MixPilot.DeviceDesc%=Audio_Device, ROOT\MixPilotAudio
+
+[Audio_Device.NT]
+CopyFiles=Audio_Device.NT.Copy
+
+[Audio_Device.NT.Copy]
+MixPilotAcx.sys
+
+; Permit the interactive desktop process to open the private MIX transport
+; interface, while keeping full access restricted to SYSTEM and administrators.
+[Audio_Device.NT.HW]
+AddReg=Audio_Device.NT.HW.AddReg
+[Audio_Device.NT.HW.AddReg]
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
+
+;-------------- Service installation
+
+[Audio_Device.NT.Services]
+AddService = MixPilotAcx, %SPSVCINST_ASSOCSERVICE%, Audio_Service_Inst
+
+[Audio_Service_Inst]
+DisplayName    = %MixPilot.DeviceDesc%
+ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
+StartType      = 3               ; SERVICE_DEMAND_START
+ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %13%\MixPilotAcx.sys
+
+[SourceDisksNames]
+1 = %DiskId1%,,,""
+
+[SourceDisksFiles]
+MixPilotAcx.sys  = 1,,
+
+
+[Audio_Device.NT.Wdf]
+KmdfService = MixPilotAcx, Audio_wdfsect
+[Audio_wdfsect]
+KmdfLibraryVersion = $KMDFVERSION$
+
+; Five separate render interfaces, one per MixPilot app strip, plus the MixPilot MIX capture endpoint.
+[Audio_Device.I.Game]
+AddReg=Audio_Device.I.Game.AddReg
+[Audio_Device.I.Game.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%Audio_Device.Game.szPname%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+[Audio_Device.I.Chat]
+AddReg=Audio_Device.I.Chat.AddReg
+[Audio_Device.I.Chat.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%Audio_Device.Chat.szPname%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+[Audio_Device.I.Media]
+AddReg=Audio_Device.I.Media.AddReg
+[Audio_Device.I.Media.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%Audio_Device.Media.szPname%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+[Audio_Device.I.Aux1]
+AddReg=Audio_Device.I.Aux1.AddReg
+[Audio_Device.I.Aux1.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%Audio_Device.Aux1.szPname%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+[Audio_Device.I.Aux2]
+AddReg=Audio_Device.I.Aux2.AddReg
+[Audio_Device.I.Aux2.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%Audio_Device.Aux2.szPname%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+[Audio_Device.I.Mix]
+AddReg=Audio_Device.I.Mix.AddReg
+[Audio_Device.I.Mix.AddReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%Audio_Device.Mix.szPname%
+HKR,EP\0,%PKEY_AudioEndpoint_Association%,,%KSNODETYPE_ANY%
+HKR,EP\0,%PKEY_AudioEndpoint_Supports_EventDriven_Mode%,0x00010001,0x1
+
+[Audio_Device.NT.Interfaces]
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_Game%, Audio_Device.I.Game
+AddInterface=%KSCATEGORY_RENDER%,   %KSNAME_Game%, Audio_Device.I.Game
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_Game%, Audio_Device.I.Game
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_Chat%, Audio_Device.I.Chat
+AddInterface=%KSCATEGORY_RENDER%,   %KSNAME_Chat%, Audio_Device.I.Chat
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_Chat%, Audio_Device.I.Chat
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_Media%, Audio_Device.I.Media
+AddInterface=%KSCATEGORY_RENDER%,   %KSNAME_Media%, Audio_Device.I.Media
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_Media%, Audio_Device.I.Media
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_Aux1%, Audio_Device.I.Aux1
+AddInterface=%KSCATEGORY_RENDER%,   %KSNAME_Aux1%, Audio_Device.I.Aux1
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_Aux1%, Audio_Device.I.Aux1
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_Aux2%, Audio_Device.I.Aux2
+AddInterface=%KSCATEGORY_RENDER%,   %KSNAME_Aux2%, Audio_Device.I.Aux2
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_Aux2%, Audio_Device.I.Aux2
+AddInterface=%KSCATEGORY_AUDIO%,    %KSNAME_Mix%, Audio_Device.I.Mix
+AddInterface=%KSCATEGORY_CAPTURE%,  %KSNAME_Mix%, Audio_Device.I.Mix
+AddInterface=%KSCATEGORY_REALTIME%, %KSNAME_Mix%, Audio_Device.I.Mix
+
+[Strings]
+;
+;Non-localizable
+;
+KSNAME_Game="MixPilotGame0"
+KSNAME_Chat="MixPilotChat0"
+KSNAME_Media="MixPilotMedia0"
+KSNAME_Aux1="MixPilotAux10"
+KSNAME_Aux2="MixPilotAux20"
+KSNAME_Mix="MixPilotMix0"
+
+SPSVCINST_ASSOCSERVICE = 0x00000002
+ProviderName = "MixPilot"
+
+Proxy.CLSID         = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSCATEGORY_AUDIO    = "{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_RENDER   = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_CAPTURE  = "{65E8773D-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"
+
+KSNODETYPE_ANY      = "{00000000-0000-0000-0000-000000000000}"
+
+PKEY_AudioEndpoint_ControlPanelPageProvider  = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},1"
+PKEY_AudioEndpoint_Association               = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},2"
+PKEY_AudioEndpoint_Supports_EventDriven_Mode = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},7"
+PKEY_AudioEndpoint_Default_VolumeInDb        = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E},9"
+
+;
+;Localizable
+;
+StdMfg = "MixPilot"
+DiskId1 = "MixPilot Driver Installation Disk"
+MixPilot.DeviceDesc = "MixPilot Virtual Audio Device"
+
+;; Friendly names
+Audio_Device.Game.szPname="MixPilot GAME"
+Audio_Device.Chat.szPname="MixPilot CHAT"
+Audio_Device.Media.szPname="MixPilot MEDIA"
+Audio_Device.Aux1.szPname="MixPilot AUX 1"
+Audio_Device.Aux2.szPname="MixPilot AUX 2"
+Audio_Device.Mix.szPname="MixPilot MIX"
+

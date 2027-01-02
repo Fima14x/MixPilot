@@ -1,10 +1,34 @@
 #include "MixPilotNative.h"
 
 #include <array>
+#include <cstddef>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+
+static_assert(offsetof(MP_AudioHostStatus, loopback_active_mask) == 28,
+    "C ABI: loopback mask must immediately follow the drift correction field");
+static_assert(offsetof(MP_AudioHostStatus, mix_bus_fifo_frames) == 32,
+    "C ABI: MIX FIFO count must follow the loopback mask");
+static_assert(offsetof(MP_AudioHostStatus, mix_bus_dropped_frames) == 40,
+    "C ABI: 64-bit MIX drop counter must be naturally aligned");
+static_assert(offsetof(MP_AudioHostStatus, captured_frames) == 48,
+    "C ABI: 64-bit audio counters must begin at offset 48");
+static_assert(offsetof(MP_AudioHostStatus, render_underruns) == 72,
+    "C ABI: existing audio counter offset must remain unchanged");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_game) == 80,
+    "C ABI: per-route HRESULTs are appended after the existing status fields");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_chat) == 84,
+    "C ABI: CHAT HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_media) == 88,
+    "C ABI: MEDIA HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux1) == 92,
+    "C ABI: AUX 1 HRESULT offset");
+static_assert(offsetof(MP_AudioHostStatus, loopback_error_aux2) == 96,
+    "C ABI: AUX 2 HRESULT offset");
+static_assert(sizeof(MP_AudioHostStatus) == 104,
+    "C ABI: native and managed audio status structures must have identical size");
 
 namespace {
 void require(bool condition, const char* message) {
@@ -19,6 +43,45 @@ void near(float actual, float expected, const char* message) {
 }
 
 int main() {
+    MP_AudioHostStatus noHostStatus{};
+    mp_audio_host_get_status(nullptr, &noHostStatus);
+    require(noHostStatus.state == 3, "missing WASAPI host reports unavailable state");
+    require(noHostStatus.loopback_error_game == 0 &&
+            noHostStatus.loopback_error_chat == 0 &&
+            noHostStatus.loopback_error_media == 0 &&
+            noHostStatus.loopback_error_aux1 == 0 &&
+            noHostStatus.loopback_error_aux2 == 0,
+            "missing WASAPI host zero-initializes all per-route diagnostics");
+    require(mp_audio_host_start(nullptr, nullptr, nullptr) == nullptr,
+            "WASAPI host rejects a null engine");
+    require(mp_audio_host_start_full(nullptr, nullptr, nullptr, nullptr, nullptr,
+                nullptr, nullptr, nullptr) == nullptr,
+            "multi-source WASAPI host rejects a null engine");
+    std::array<float, 8> emptyMixLeft{}, emptyMixRight{};
+    require(mp_audio_host_read_mix(nullptr, emptyMixLeft.data(), emptyMixRight.data(), 8) == 0,
+            "MIX bus read is safe when no audio host exists");
+#if defined(_WIN32)
+    MP_AudioDeviceList* renderDevices = mp_audio_device_list_create(0);
+    require(renderDevices != nullptr, "Windows render endpoint catalog is created");
+    require(mp_audio_device_list_error(renderDevices) == 0, "render endpoint enumeration succeeds");
+    const uint32_t renderCount = mp_audio_device_list_count(renderDevices);
+    for (uint32_t i = 0; i < renderCount; ++i) {
+        MP_AudioDeviceInfo device{};
+        require(mp_audio_device_list_get(renderDevices, i, &device) == 1, "render endpoint can be read");
+        require(device.flow == 0, "render endpoint has render flow");
+        require(device.id[0] != L'\\0', "render endpoint has a stable device ID");
+        require(device.name[0] != L'\\0', "render endpoint has a friendly name");
+    }
+    require(mp_audio_device_list_get(renderDevices, renderCount, nullptr) == 0,
+            "endpoint catalog rejects an invalid read");
+    mp_audio_device_list_destroy(renderDevices);
+
+    MP_AudioDeviceList* captureDevices = mp_audio_device_list_create(1);
+    require(captureDevices != nullptr, "Windows capture endpoint catalog is created");
+    require(mp_audio_device_list_error(captureDevices) == 0, "capture endpoint enumeration succeeds");
+    mp_audio_device_list_destroy(captureDevices);
+    require(mp_audio_device_list_create(2) == nullptr, "invalid endpoint flow is rejected");
+#endif
     MP_Engine* engine = mp_engine_create(2, 48000);
     require(engine != nullptr, "native engine is created");
 
@@ -41,7 +104,9 @@ int main() {
     MP_MasterParams master{ 1.0F, 1.0F, 0, 0 };
     mp_engine_set_masters(engine, &master);
 
-    constexpr std::size_t frames = 16;
+    // The engine intentionally smooths fader changes over 5 ms. Use a block
+    // long enough for the send to reach its steady-state value before checking it.
+    constexpr std::size_t frames = 4096;
     std::array<float, frames> inputL{}, inputR{}, mixL{}, mixR{}, hpL{}, hpR{};
     inputL.fill(0.25F);
     inputR.fill(-0.25F);
@@ -49,8 +114,14 @@ int main() {
     const float* right[]{ inputR.data() };
     require(mp_engine_process(engine, left, right, 1, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames) == 1,
             "native process accepts planar buffers");
-    near(mixL[0], 0.125F, "native MIX send is applied");
-    near(hpR[0], -0.25F, "native headphone send is independent");
+    near(mixL.back(), 0.125F, "native MIX send is applied after smoothing settles");
+    near(hpR.back(), -0.25F, "native headphone send is independent");
+
+    // The first block includes the initial fader transition. The master peak
+    // meter reports the maximum of each block, so read another settled block
+    // before comparing its value with the steady-state send.
+    require(mp_engine_process(engine, left, right, 1, mixL.data(), mixR.data(), hpL.data(), hpR.data(), frames) == 1,
+            "native process continues after the first block");
 
     MP_MeterValues meters{};
     mp_engine_get_meters(engine, 0, &meters);

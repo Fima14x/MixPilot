@@ -79,6 +79,12 @@ private:
         BiquadState lowLeft{}, lowRight{};
         BiquadState midLeft{}, midRight{};
         BiquadState highLeft{}, highRight{};
+        // Audio-thread-owned parameter ramps prevent clicks when controls change.
+        float smoothedInputGain{1.0F};
+        float smoothedMixSend{1.0F};
+        float smoothedHeadphonesSend{1.0F};
+        float smoothedPan{0.0F};
+        float smoothedActive{1.0F};
         float gateEnvelope{0.0F};
         float gateGain{1.0F};
         float compressorEnvelope{0.0F};
@@ -88,6 +94,13 @@ private:
     std::array<ChannelControl, kMaxChannels> channels_{};
     std::array<ChannelDspState, kMaxChannels> dsp_{};
     MasterControl masters_{};
+    // These are touched only by the audio processing thread.
+    float smoothedMixMaster_{1.0F};
+    float smoothedHeadphonesMaster_{1.0F};
+    // Independent audio-thread-owned bus safety gains. These protect the
+    // summed buses from overload even when several channel strips peak together.
+    float mixSafetyGain_{1.0F};
+    float headphonesSafetyGain_{1.0F};
     std::atomic<float> sampleRate_{48000.0F};
 };
 

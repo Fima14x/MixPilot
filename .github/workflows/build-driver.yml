@@ -1,0 +1,125 @@
+name: ACX driver build
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "driver/acx/**"
+      - ".github/workflows/build-driver.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "driver/acx/**"
+      - ".github/workflows/build-driver.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: mixpilot-acx-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-acx:
+    name: Build ACX driver (x64)
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore WDK and SDK NuGet packages
+        shell: pwsh
+        run: |
+          nuget restore .\driver\acx\packages.config -PackagesDirectory .\driver\acx\packages\
+
+      - name: Validate PowerShell helper syntax
+        shell: pwsh
+        run: |
+          $scripts = Get-ChildItem .\driver\acx -Recurse -File -Filter *.ps1
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List | Out-String | Write-Host
+              throw "PowerShell syntax validation failed: $($script.FullName)"
+            }
+            Write-Host "PowerShell syntax OK: $($script.FullName)"
+          }
+
+      - name: Verify ACX / KMDF headers and libraries
+        shell: pwsh
+        run: |
+          $wdk = ".\driver\acx\packages\Microsoft.Windows.WDK.x64.10.0.28000.3231"
+          # WDK NuGet lays headers under Include\<SDK version>\km; do not
+          # hard-code the internal Windows SDK version folder.
+          $acxHeader = Get-ChildItem -Path $wdk -Recurse -File -Filter acx.h |
+            Where-Object { $_.FullName.EndsWith('\acx\km\1.1\acx.h', [StringComparison]::OrdinalIgnoreCase) } |
+            Select-Object -First 1
+          if (-not $acxHeader) {
+            Get-ChildItem -Path $wdk -Recurse -File -Filter acx.h | Select-Object -First 20 -ExpandProperty FullName
+            throw "ACX 1.1 headers are missing from the restored WDK package."
+          }
+          Write-Host "Found ACX 1.1 header: $($acxHeader.FullName)"
+
+      - name: Build unsigned ACX driver package
+        shell: pwsh
+        run: |
+          .\driver\acx\Build-Driver.ps1 -Configuration Release -SkipRestore
+
+      - name: Collect driver build outputs
+        if: always()
+        shell: pwsh
+        run: |
+          $out = ".\artifacts\MixPilot-ACX"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $files = Get-ChildItem ".\driver\acx" -Recurse -File |
+            Where-Object { $_.Name -in @("MixPilotAcx.sys", "MixPilotAcx.inf", "MixPilotAcx.cat", "MixPilotAcx.pdb") }
+          foreach ($file in $files) {
+            $destination = Join-Path $out $file.Name
+            Copy-Item $file.FullName $destination -Force
+            Write-Host "Collected $($file.FullName)"
+          }
+          if (-not (Test-Path (Join-Path $out "MixPilotAcx.sys"))) {
+            throw "Build did not produce MixPilotAcx.sys; refusing to publish an incomplete driver artifact."
+          }
+          if (-not (Test-Path (Join-Path $out "MixPilotAcx.inf"))) {
+            throw "Build output is missing MixPilotAcx.inf."
+          }
+          foreach ($name in @("README.md", "Test-Common.ps1", "Sign-TestPackage.ps1", "Test-Install.ps1", "Test-Remove.ps1")) {
+            Copy-Item (Join-Path ".\driver\acx" $name) (Join-Path $out $name) -Force
+          }
+
+          $manifestFiles = Get-ChildItem $out -File |
+            Where-Object { $_.Name -in @("MixPilotAcx.sys", "MixPilotAcx.inf", "mixpilotacx.cat", "MixPilotAcx.pdb") } |
+            Sort-Object Name |
+            ForEach-Object {
+              [pscustomobject]@{
+                Name = $_.Name
+                SizeBytes = $_.Length
+                SHA256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+              }
+            }
+          $manifest = [pscustomobject]@{
+            SchemaVersion = 1
+            Commit = $env:GITHUB_SHA
+            RunId = $env:GITHUB_RUN_ID
+            Architecture = "x64"
+            Configuration = "Release"
+            GeneratedUtc = [DateTime]::UtcNow.ToString("o")
+            Files = @($manifestFiles)
+          }
+          $manifest | ConvertTo-Json -Depth 5 |
+            Set-Content (Join-Path $out "Manifest.json") -Encoding UTF8
+          Write-Host "Wrote driver package manifest with $(@($manifestFiles).Count) file hashes."
+
+
+      - name: Upload ACX driver build logs and package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixPilot-ACX-x64
+          path: artifacts/MixPilot-ACX
+          if-no-files-found: warn
+          retention-days: 14

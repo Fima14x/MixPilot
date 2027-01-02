@@ -9,5 +9,12 @@ if not exist "%~dp0dist\windows\MixPilot.exe" (
   pause
   exit /b 1
 )
+if not exist "%~dp0dist\windows\MixPilotNative.dll" (
+  echo MixPilot audio engine is missing.
+  echo Rebuild the application with build-windows.bat and check the first build error.
+  echo.
+  pause
+  exit /b 1
+)
 start "MixPilot" "%~dp0dist\windows\MixPilot.exe"
 endlocal

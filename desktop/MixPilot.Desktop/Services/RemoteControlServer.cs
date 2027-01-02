@@ -1,3 +1,4 @@
+using System.IO;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
@@ -12,10 +13,19 @@ namespace MixPilot.Desktop.Services;
 public sealed class RemoteControlServer : IAsyncDisposable
 {
     public const int Port = 8766;
+    private const int MaxProtocolLineChars = 16 * 1024;
     private readonly MixerStateStore _store;
     private readonly TcpListener _listener = new(IPAddress.Any, Port);
     private readonly CancellationTokenSource _stop = new();
     private readonly ConcurrentDictionary<Guid, ClientSession> _clients = new();
+    private int _activeConnectionCount;
+    private int _authenticatedClientCount;
+    private readonly object _authenticationFailureGate = new();
+    private readonly Dictionary<IPAddress, AuthenticationFailureState> _authenticationFailures = new();
+    private static readonly TimeSpan AuthenticationFailureWindow = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan AuthenticationBlockDuration = TimeSpan.FromMinutes(5);
+    private const int MaxAuthenticationFailures = 5;
+    private const int MaxTrackedAuthenticationAddresses = 1024;
     private readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private Task? _acceptTask;
 
@@ -48,23 +58,43 @@ public sealed class RemoteControlServer : IAsyncDisposable
             while (!cancellationToken.IsCancellationRequested)
             {
                 var tcp = await _listener.AcceptTcpClientAsync(cancellationToken);
+                // Keep unauthenticated sockets from consuming unbounded tasks/memory.
+                if (Interlocked.Increment(ref _activeConnectionCount) > 12)
+                {
+                    Interlocked.Decrement(ref _activeConnectionCount);
+                    tcp.Dispose();
+                    continue;
+                }
                 _ = HandleClientAsync(tcp, cancellationToken);
             }
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
         catch (SocketException) when (cancellationToken.IsCancellationRequested) { }
+        catch (Exception ex) { AppLog.Error("Remote TCP accept loop", ex); }
     }
 
     private async Task HandleClientAsync(TcpClient tcp, CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid();
-        await using var session = new ClientSession(tcp);
+        var authenticated = false;
+        var remoteAddress = (tcp.Client.RemoteEndPoint as IPEndPoint)?.Address.MapToIPv6();
         try
         {
+            await using var session = new ClientSession(tcp);
+            if (IsAuthenticationRateLimited(remoteAddress, out var retryAfter))
+            {
+                await session.SendAsync(new
+                {
+                    type = "auth_error",
+                    message = $"Too many failed pairing attempts. Try again in {Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds))} seconds."
+                }, _jsonOptions);
+                return;
+            }
+
             using var authTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             authTimeout.CancelAfter(TimeSpan.FromSeconds(10));
-            var firstLine = await session.Reader.ReadLineAsync(authTimeout.Token);
+            var firstLine = await session.ReadLineAsync(authTimeout.Token);
             if (firstLine is null) return;
             using (var doc = JsonDocument.Parse(firstLine))
             {
@@ -74,42 +104,159 @@ public sealed class RemoteControlServer : IAsyncDisposable
                 if (type != "auth" || !CryptographicOperations.FixedTimeEquals(
                     Encoding.UTF8.GetBytes(code), Encoding.UTF8.GetBytes(PairCode)))
                 {
+                    RecordAuthenticationFailure(remoteAddress);
                     await session.SendAsync(new { type = "auth_error", message = "Неверный код подключения" }, _jsonOptions);
                     return;
                 }
             }
 
-            if (_clients.Count >= 4)
+            ClearAuthenticationFailures(remoteAddress);
+
+            if (!TryReserveAuthenticatedClient())
             {
                 await session.SendAsync(new { type = "auth_error", message = "Too many connected devices" }, _jsonOptions);
                 return;
             }
+            // Reserve the slot immediately and mark it for release before any
+            // awaited network write. Even an unexpected auth response failure
+            // must not leak one of the four available client slots.
+            authenticated = true;
+            // Complete the authentication response before registering the client
+            // for broadcasts, so a concurrent state change cannot precede auth_ok.
+            await session.SendAsync(new { type = "auth_ok", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
             _clients[id] = session;
             ClientCountChanged?.Invoke(_clients.Count);
-            await session.SendAsync(new { type = "auth_ok", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
 
             while (!cancellationToken.IsCancellationRequested)
             {
-                var line = await session.Reader.ReadLineAsync(cancellationToken);
+                var line = await session.ReadLineAsync(cancellationToken);
                 if (line is null) break;
-                try { HandleMessage(line); }
+                try { await HandleMessage(line, session); }
                 catch { await session.SendAsync(new { type = "error", message = "Некорректная команда" }, _jsonOptions); }
             }
         }
+        catch (InvalidDataException) { }
         catch (IOException) { }
         catch (SocketException) { }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
-        catch (JsonException) { }
+        catch (JsonException)
+        {
+            RecordAuthenticationFailure(remoteAddress);
+        }
         catch (InvalidOperationException) { }
+        catch (Exception ex) { AppLog.Error("Remote TCP client", ex); }
         finally
         {
-            _clients.TryRemove(id, out _);
-            ClientCountChanged?.Invoke(_clients.Count);
+            var wasConnected = _clients.TryRemove(id, out _);
+            if (authenticated)
+                Interlocked.Decrement(ref _authenticatedClientCount);
+            Interlocked.Decrement(ref _activeConnectionCount);
+            if (wasConnected)
+                ClientCountChanged?.Invoke(_clients.Count);
         }
     }
 
-    private void HandleMessage(string line)
+    private sealed class AuthenticationFailureState
+    {
+        public DateTimeOffset WindowStartedAt { get; set; }
+        public DateTimeOffset BlockedUntil { get; set; }
+        public int FailureCount { get; set; }
+    }
+
+    private bool IsAuthenticationRateLimited(IPAddress? address, out TimeSpan retryAfter)
+    {
+        retryAfter = TimeSpan.Zero;
+        if (address is null)
+            return false;
+
+        lock (_authenticationFailureGate)
+        {
+            if (!_authenticationFailures.TryGetValue(address, out var state))
+                return false;
+
+            var now = DateTimeOffset.UtcNow;
+            if (state.BlockedUntil > now)
+            {
+                retryAfter = state.BlockedUntil - now;
+                return true;
+            }
+
+            if (now - state.WindowStartedAt >= AuthenticationFailureWindow)
+                _authenticationFailures.Remove(address);
+
+            return false;
+        }
+    }
+
+    private void RecordAuthenticationFailure(IPAddress? address)
+    {
+        if (address is null)
+            return;
+
+        lock (_authenticationFailureGate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (!_authenticationFailures.TryGetValue(address, out var state))
+            {
+                if (_authenticationFailures.Count >= MaxTrackedAuthenticationAddresses)
+                {
+                    foreach (var stale in _authenticationFailures
+                        .Where(pair => pair.Value.BlockedUntil <= now &&
+                            now - pair.Value.WindowStartedAt >= AuthenticationFailureWindow)
+                        .Select(pair => pair.Key)
+                        .ToArray())
+                    {
+                        _authenticationFailures.Remove(stale);
+                    }
+                }
+
+                // Do not grow the address table without bound under a LAN scan.
+                if (_authenticationFailures.Count >= MaxTrackedAuthenticationAddresses)
+                    return;
+
+                state = new AuthenticationFailureState { WindowStartedAt = now };
+                _authenticationFailures[address] = state;
+            }
+            else if (now - state.WindowStartedAt >= AuthenticationFailureWindow &&
+                     state.BlockedUntil <= now)
+            {
+                state.WindowStartedAt = now;
+                state.FailureCount = 0;
+            }
+
+            state.FailureCount++;
+            if (state.FailureCount >= MaxAuthenticationFailures)
+            {
+                state.BlockedUntil = now + AuthenticationBlockDuration;
+                state.FailureCount = 0;
+                state.WindowStartedAt = state.BlockedUntil;
+            }
+        }
+    }
+
+    private void ClearAuthenticationFailures(IPAddress? address)
+    {
+        if (address is null)
+            return;
+
+        lock (_authenticationFailureGate)
+            _authenticationFailures.Remove(address);
+    }
+
+    private bool TryReserveAuthenticatedClient()
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _authenticatedClientCount);
+            if (current >= 4)
+                return false;
+            if (Interlocked.CompareExchange(ref _authenticatedClientCount, current + 1, current) == current)
+                return true;
+        }
+    }
+
+    private async Task HandleMessage(string line, ClientSession requestingClient)
     {
         using var doc = JsonDocument.Parse(line);
         // The mixer store applies remote changes on the WPF UI thread. Clone the
@@ -118,7 +265,8 @@ public sealed class RemoteControlServer : IAsyncDisposable
         switch (ReadString(root, "type"))
         {
             case "get_state":
-                BroadcastState();
+                await requestingClient.SendAsync(
+                    new { type = "state", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
                 break;
             case "set_channel":
             {
@@ -174,7 +322,10 @@ public sealed class RemoteControlServer : IAsyncDisposable
     private void BroadcastState()
     {
         var message = JsonSerializer.Serialize(new { type = "state", state = JsonNode.Parse(_store.ToJson()) }, _jsonOptions);
-        foreach (var session in _clients.Values) _ = session.SendTextAsync(message);
+        // Never build an unbounded semaphore-wait queue when a LAN client is
+        // slow. A busy client skips this intermediate snapshot and obtains the
+        // latest state from its periodic get_state heartbeat.
+        foreach (var session in _clients.Values) session.TrySendText(message);
     }
 
     private static string ReadString(JsonElement root, string name) =>
@@ -211,14 +362,17 @@ public sealed class RemoteControlServer : IAsyncDisposable
         private readonly TcpClient _tcp;
         private readonly NetworkStream _stream;
         private readonly SemaphoreSlim _sendLock = new(1, 1);
-        public StreamReader Reader { get; }
+        private readonly BoundedLineReader _reader;
 
         public ClientSession(TcpClient tcp)
         {
             _tcp = tcp;
             _stream = tcp.GetStream();
-            Reader = new StreamReader(_stream, new UTF8Encoding(false), false, 4096, leaveOpen: true);
+            _reader = new BoundedLineReader(new StreamReader(_stream, new UTF8Encoding(false), false, 4096, leaveOpen: true));
         }
+
+        public Task<string?> ReadLineAsync(CancellationToken cancellationToken) =>
+            _reader.ReadLineAsync(cancellationToken);
 
         public async Task SendAsync<T>(T payload, JsonSerializerOptions options)
         {
@@ -228,29 +382,86 @@ public sealed class RemoteControlServer : IAsyncDisposable
 
         public async Task SendTextAsync(string json)
         {
-            var entered = false;
+            await _sendLock.WaitAsync();
+            try { await WriteTextCoreAsync(json); }
+            finally { _sendLock.Release(); }
+        }
+
+        public void TrySendText(string json)
+        {
+            if (!_sendLock.Wait(0))
+                return;
+            _ = SendTextLockedAsync(json);
+        }
+
+        private async Task SendTextLockedAsync(string json)
+        {
+            try { await WriteTextCoreAsync(json); }
+            finally { _sendLock.Release(); }
+        }
+
+        private async Task WriteTextCoreAsync(string json)
+        {
             try
             {
-                await _sendLock.WaitAsync();
-                entered = true;
                 var bytes = Encoding.UTF8.GetBytes(json + "\n");
                 await _stream.WriteAsync(bytes);
                 await _stream.FlushAsync();
             }
             catch (IOException) { }
+            catch (SocketException) { }
             catch (ObjectDisposedException) { }
-            finally { if (entered) _sendLock.Release(); }
         }
 
         public void Dispose() => _tcp.Dispose();
         public ValueTask DisposeAsync()
         {
-            Reader.Dispose();
+            _reader.Dispose();
             _stream.Dispose();
             _tcp.Dispose();
             // Semaphore is intentionally left undisposed: an in-flight broadcast
             // may still be unwinding while the session is being removed.
             return ValueTask.CompletedTask;
         }
+    }
+
+    /// <summary>
+    /// Reads newline-delimited protocol frames without allowing an unbounded line
+    /// to be accumulated from a LAN client.
+    /// </summary>
+    private sealed class BoundedLineReader : IDisposable
+    {
+        private readonly StreamReader _reader;
+        private readonly char[] _buffer = new char[1024];
+        private int _offset;
+        private int _count;
+
+        public BoundedLineReader(StreamReader reader) => _reader = reader;
+
+        public async Task<string?> ReadLineAsync(CancellationToken cancellationToken)
+        {
+            var line = new StringBuilder(128);
+            while (true)
+            {
+                if (_offset >= _count)
+                {
+                    _count = await _reader.ReadAsync(_buffer.AsMemory(), cancellationToken);
+                    _offset = 0;
+                    if (_count == 0)
+                        return line.Length == 0 ? null : line.ToString();
+                }
+
+                var value = _buffer[_offset++];
+                if (value == '\n')
+                    return line.ToString();
+                if (value == '\r')
+                    continue;
+                if (line.Length >= MaxProtocolLineChars)
+                    throw new InvalidDataException($"Protocol line exceeds {MaxProtocolLineChars} characters.");
+                line.Append(value);
+            }
+        }
+
+        public void Dispose() => _reader.Dispose();
     }
 }

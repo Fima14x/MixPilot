@@ -1,0 +1,100 @@
+name: Windows build
+
+on:
+  # Build the default branch after a merge. Feature branches are built once
+  # through pull_request, avoiding duplicate push + PR jobs for every commit.
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: mixpilot-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check build tools
+        shell: pwsh
+        run: |
+          cmake --version
+          dotnet --info
+
+      - name: Configure native engine
+        run: cmake -S engine -B engine/build-win -A x64
+
+      - name: Build native engine and tests
+        run: cmake --build engine/build-win --config Release --parallel
+
+      - name: Run native tests
+        working-directory: engine/build-win
+        run: ctest -C Release --output-on-failure
+
+      - name: Publish WPF application
+        run: dotnet publish desktop/MixPilot.Desktop/MixPilot.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --output artifacts/MixPilot
+
+      - name: Verify Windows package
+        shell: pwsh
+        run: |
+          $required = @("MixPilot.exe", "MixPilot.dll", "MixPilotNative.dll")
+          foreach ($file in $required) {
+            $path = Join-Path "artifacts/MixPilot" $file
+            if (-not (Test-Path $path)) {
+              Write-Error "$file is missing from the self-contained publish directory."
+              Get-ChildItem -Recurse artifacts
+              exit 1
+            }
+          }
+
+      - name: Create first-run guide
+        shell: pwsh
+        run: |
+          @'
+          MixPilot 0.3.0-dev — first launch
+
+          1. Extract this entire folder to a normal writable location.
+          2. Run MixPilot.exe. No separate .NET runtime installation is required.
+          3. Open AUDIO DEVICES, select the physical microphone and headphones/speakers,
+             then press START. Use headphones while testing microphone monitoring.
+          4. The physical MIC -> DSP -> HEADPHONES route is the currently available
+             end-to-end route without the kernel virtual audio driver.
+          5. GAME / CHAT / MEDIA / AUX virtual playback devices and the MixPilot MIX
+             recording endpoint require the separate ACX driver. The CI package is
+             an unsigned test package and has not been runtime-validated. Do not
+             install it on a daily-use PC.
+          6. To use the Android remote, keep both devices on the same trusted private
+             Wi-Fi/LAN. Enter the PC IPv4 address shown in MixPilot, port 8766, and
+             the current six-digit pairing code. Do not expose port 8766 to the internet.
+          7. Use OPEN LOGS in the desktop app to find diagnostics under
+             %LocalAppData%\MixPilot\logs\.
+
+          This is an engineering build. Virtual endpoints, driver installation and
+          real-world audio stability still require Windows VM / hardware validation.
+          '@ | Set-Content -Path "artifacts/MixPilot/README-FIRST-RUN.txt" -Encoding UTF8
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MixPilot-Windows-x64
+          path: artifacts/MixPilot/
+          if-no-files-found: error
+          retention-days: 14

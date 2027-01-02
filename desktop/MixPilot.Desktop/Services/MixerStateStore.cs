@@ -16,6 +16,7 @@ public sealed class MixerStateStore : IDisposable
     private readonly Timer _saveTimer;
     private readonly object _saveLock = new();
     private readonly SynchronizationContext? _uiContext;
+    private string _cachedJson = "{}";
 
     public MixerState State { get; }
     public event Action? Changed;
@@ -30,6 +31,8 @@ public sealed class MixerStateStore : IDisposable
         _filePath = Path.Combine(folder, "state.json");
         State = Load();
         Subscribe();
+        _cachedJson = SerializeState();
+        AppLog.Info("Settings", $"State loaded from {_filePath}.");
         _saveTimer = new Timer(_ => QueueSave(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -40,7 +43,9 @@ public sealed class MixerStateStore : IDisposable
             if (File.Exists(_filePath))
             {
                 var loaded = JsonSerializer.Deserialize<MixerState>(File.ReadAllText(_filePath), _jsonOptions);
-                if (loaded?.Channels is { Count: > 0 })
+                if (loaded is null || loaded.Channels is not { Count: > 0 })
+                    throw new JsonException("Saved mixer state does not contain any channel strips.");
+
                 {
                     var defaults = MixerState.DefaultChannels();
                     foreach (var channel in defaults)
@@ -51,6 +56,7 @@ public sealed class MixerStateStore : IDisposable
                             // Use the stable built-in channel order and names, but retain its settings.
                             channel.Mix = saved.Mix;
                             channel.Headphones = saved.Headphones;
+                            channel.AudioDeviceId = saved.AudioDeviceId ?? "";
                             channel.InputGainDb = saved.InputGainDb;
                             channel.Pan = saved.Pan;
                             channel.Enabled = saved.Enabled;
@@ -75,18 +81,59 @@ public sealed class MixerStateStore : IDisposable
                 }
             }
         }
-        catch { /* A damaged state file must not prevent the mixer from starting. */ }
+        catch (Exception ex)
+        {
+            PreserveCorruptSettingsFile();
+            AppLog.Error("Settings load; defaults will be used", ex);
+        }
         return new MixerState();
+    }
+
+    private void PreserveCorruptSettingsFile()
+    {
+        try
+        {
+            if (!File.Exists(_filePath))
+                return;
+
+            var backupPath = Path.Combine(
+                Path.GetDirectoryName(_filePath)!,
+                $"state.corrupt-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.json");
+            File.Copy(_filePath, backupPath, overwrite: false);
+            AppLog.Info("Settings", $"Preserved unreadable settings as {backupPath}.");
+        }
+        catch (Exception backupError)
+        {
+            AppLog.Error("Preserve unreadable settings", backupError);
+        }
     }
 
     private void Subscribe()
     {
-        foreach (var channel in State.Channels) channel.PropertyChanged += (_, _) => OnChanged();
-        State.Masters.PropertyChanged += (_, _) => OnChanged();
+        foreach (var channel in State.Channels)
+        {
+            channel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(ChannelState.InputMeter) or nameof(ChannelState.OutputMeter))
+                    return;
+                OnChanged();
+            };
+        }
+
+        State.Masters.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(MasterState.MixMeter) or nameof(MasterState.HeadphonesMeter))
+                return;
+            OnChanged();
+        };
     }
 
     private void OnChanged()
     {
+        // Publish an immutable JSON snapshot from the UI-owned state. Remote
+        // TCP workers read this string without synchronously invoking the
+        // dispatcher, avoiding UI/network shutdown deadlocks.
+        Volatile.Write(ref _cachedJson, SerializeState());
         _saveTimer.Change(350, Timeout.Infinite);
         Changed?.Invoke();
     }
@@ -111,11 +158,16 @@ public sealed class MixerStateStore : IDisposable
                 File.WriteAllText(temp, JsonSerializer.Serialize(State, _jsonOptions));
                 File.Move(temp, _filePath, true);
             }
-            catch { /* The live mixer remains usable if profile persistence is temporarily unavailable. */ }
+            catch (Exception ex)
+            {
+                AppLog.Error("Settings save; current session remains active", ex);
+            }
         }
     }
 
-    public string ToJson() => JsonSerializer.Serialize(State, _jsonOptions);
+    public string ToJson() => Volatile.Read(ref _cachedJson);
+
+    private string SerializeState() => JsonSerializer.Serialize(State, _jsonOptions);
 
     public void UpdateChannel(string id, Action<ChannelState> update)
     {
@@ -132,6 +184,22 @@ public sealed class MixerStateStore : IDisposable
         var channel = State.Channels.FirstOrDefault(x => string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
         if (channel is null) return;
         update(channel);
+    }
+
+    public void UpdateAudioDevices(string captureDeviceId, string renderDeviceId)
+    {
+        State.CaptureDeviceId = captureDeviceId ?? "";
+        State.RenderDeviceId = renderDeviceId ?? "";
+        OnChanged();
+    }
+
+    public void UpdateChannelAudioDevice(string id, string deviceId)
+    {
+        var channel = State.Channels.FirstOrDefault(x =>
+            string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (channel is null) return;
+        channel.AudioDeviceId = deviceId ?? "";
+        OnChanged();
     }
 
     public void UpdateMaster(Action<MasterState> update)

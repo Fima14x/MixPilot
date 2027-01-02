@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace MixPilot.Desktop.Models;
 
@@ -8,6 +9,8 @@ public sealed class MixerState
     public List<ChannelState> Channels { get; set; } = DefaultChannels();
     public MasterState Masters { get; set; } = new();
     public string Profile { get; set; } = "Default";
+    public string CaptureDeviceId { get; set; } = "";
+    public string RenderDeviceId { get; set; } = "";
 
     public static List<ChannelState> DefaultChannels() =>
     [
@@ -26,6 +29,8 @@ public sealed class ChannelState : INotifyPropertyChanged
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Detail { get; set; } = "";
+    // Stable Windows endpoint ID for GAME/CHAT/MEDIA/AUX loopback sources.
+    public string AudioDeviceId { get; set; } = "";
 
     private double _mix = 1;
     public double Mix { get => _mix; set => Set(ref _mix, Math.Clamp(value, 0, 1)); }
@@ -41,6 +46,32 @@ public sealed class ChannelState : INotifyPropertyChanged
     public bool Mute { get => _mute; set => Set(ref _mute, value); }
     private bool _solo;
     public bool Solo { get => _solo; set => Set(ref _solo, value); }
+
+    private double _inputMeter;
+    [JsonIgnore]
+    public double InputMeter
+    {
+        get => _inputMeter;
+        set
+        {
+            var next = Math.Clamp(value, 0, 1);
+            if (Math.Abs(_inputMeter - next) < 0.003) return;
+            Set(ref _inputMeter, next);
+        }
+    }
+
+    private double _outputMeter;
+    [JsonIgnore]
+    public double OutputMeter
+    {
+        get => _outputMeter;
+        set
+        {
+            var next = Math.Clamp(value, 0, 1);
+            if (Math.Abs(_outputMeter - next) < 0.003) return;
+            Set(ref _outputMeter, next);
+        }
+    }
 
     private bool _gateEnabled;
     public bool GateEnabled { get => _gateEnabled; set => Set(ref _gateEnabled, value); }
@@ -66,6 +97,13 @@ public sealed class ChannelState : INotifyPropertyChanged
     public double LimiterCeilingDb { get => _limiterCeilingDb; set => Set(ref _limiterCeilingDb, Math.Clamp(value, -12, 0)); }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void UpdateMeters(double input, double output)
+    {
+        InputMeter = input;
+        OutputMeter = output;
+    }
+
     private void Set<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return;
@@ -84,6 +122,38 @@ public sealed class MasterState : INotifyPropertyChanged
     public bool MixMute { get => _mixMute; set => Set(ref _mixMute, value); }
     private bool _headphonesMute;
     public bool HeadphonesMute { get => _headphonesMute; set => Set(ref _headphonesMute, value); }
+
+    private double _mixMeter;
+    [JsonIgnore]
+    public double MixMeter
+    {
+        get => _mixMeter;
+        set
+        {
+            var next = Math.Clamp(value, 0, 1);
+            if (Math.Abs(_mixMeter - next) < 0.003) return;
+            Set(ref _mixMeter, next);
+        }
+    }
+
+    private double _headphonesMeter;
+    [JsonIgnore]
+    public double HeadphonesMeter
+    {
+        get => _headphonesMeter;
+        set
+        {
+            var next = Math.Clamp(value, 0, 1);
+            if (Math.Abs(_headphonesMeter - next) < 0.003) return;
+            Set(ref _headphonesMeter, next);
+        }
+    }
+
+    public void UpdateMeters(double mix, double headphones)
+    {
+        MixMeter = mix;
+        HeadphonesMeter = headphones;
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void Set<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

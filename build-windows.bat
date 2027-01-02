@@ -38,8 +38,18 @@ if exist "%~dp0engine\build-win\Release\MixPilotNative.dll" (
 ) else if exist "%~dp0engine\build-win\MixPilotNative.dll" (
   copy /y "%~dp0engine\build-win\MixPilotNative.dll" "%~dp0dist\windows\MixPilotNative.dll" >nul
 ) else (
-  echo WARNING: MixPilotNative.dll not found in the expected build location.
-  echo Check the CMake output above.
+  echo ERROR: MixPilotNative.dll was not produced by the native build.
+  echo The application would start without its audio engine. Check the CMake output above.
+  goto :fail
+)
+
+if not exist "%~dp0dist\windows\MixPilot.exe" (
+  echo ERROR: MixPilot.exe was not produced by dotnet publish.
+  goto :fail
+)
+if not exist "%~dp0dist\windows\MixPilotNative.dll" (
+  echo ERROR: MixPilotNative.dll is missing from the publish folder.
+  goto :fail
 )
 
 echo.
